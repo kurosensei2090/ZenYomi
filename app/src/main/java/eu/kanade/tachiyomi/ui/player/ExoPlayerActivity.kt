@@ -480,9 +480,20 @@ class ExoPlayerActivity : BaseActivity() {
 
                 val initialHosterName = intent.getStringExtra(EXTRA_INITIAL_HOSTER_NAME)
                 intent.removeExtra(EXTRA_INITIAL_HOSTER_NAME)
+                val preferredServer = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                    .getPreferredServer(this@ExoPlayerActivity, source.id)
                 val targetHoster = if (!initialHosterName.isNullOrEmpty()) {
                     hosters.find { it.hosterName.equals(initialHosterName, ignoreCase = true) }
-                } else null
+                } else if (preferredServer != null) {
+                    val matched = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                        .findMatchingHoster(hosters, preferredServer)
+                    if (matched == null && hosters.any { it.hosterName != Hoster.NO_HOSTER_LIST }) {
+                        toast("Preferred server $preferredServer unavailable for ${episode.name}")
+                    }
+                    matched
+                } else {
+                    null
+                }
 
                 val hosterAndVideo = withContext(Dispatchers.IO) {
                     if (targetHoster != null) {
@@ -2183,6 +2194,8 @@ class ExoPlayerActivity : BaseActivity() {
                                                         } else null
 
                                                         if (chosenVideo != null && chosenVideo.videoUrl.isNotEmpty()) {
+                                                            eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                                                                .setPreferredServer(this@ExoPlayerActivity, source.id, hoster.hosterName)
                                                             currentVideo = chosenVideo
                                                             selectedHosterNameState.value = hoster.hosterName
                                                             failedHosterNames.remove(hoster.hosterName)

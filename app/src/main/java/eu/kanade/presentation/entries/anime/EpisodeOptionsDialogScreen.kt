@@ -590,6 +590,11 @@ private fun VideoList(
                 )
 
                 val downloadEpisode: (Boolean) -> Unit = {
+                    val chosenHosterName = hosterStateList.getOrNull(selectedHosterVideoIndex.first)?.name
+                    if (!chosenHosterName.isNullOrBlank()) {
+                        eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                            .setPreferredServer(context, anime.source, chosenHosterName)
+                    }
                     downloadManager.downloadEpisodes(
                         anime,
                         listOf(episode),

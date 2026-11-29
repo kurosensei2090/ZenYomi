@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.7] - 2026-11-28
 
-### 🌟 Overview of Release 1.0.7 (Build 101)
-ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest HTTP streams so internal episode downloads work reliably with Cloudflare cookies, HTTP/2, and redirects just like external downloaders (#67).
+### 🌟 Overview of Release 1.0.7 (Builds 101 – 102)
+ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest HTTP streams with `Range` resume support (#67, #68) and per-source preferred server memory for watching and downloading episodes (#68).
 
 ### 🎨 Player & Downloader Fixes
+- **Per-Source Preferred Server & HTTP `Range` Resume (Issue #68, Build 102)**:
+  - **Preferred Server per Source (`PreferredServerPreferences`)**: Remembers the selected server per source when picking a server for playback or download (`EpisodeOptionsDialogScreen`, `PlayerViewModel`, `ExoPlayerActivity`) and prioritizes it automatically on subsequent episodes (notifying if unavailable before falling back).
+  - **HTTP `Range` Resume & Unlimited `callTimeout` (`AnimeDownloader`)**: Added `Range: bytes=...` resume across retries and disabled OkHttp `callTimeout` for large direct episode downloads so long downloads don't restart mid-way.
 - **Direct OkHttp Internal Episode Downloader (Issue #67, Build 101)**:
   - Routed single-stream HTTP video downloads (`.mp4`, `.mkv`, `.webm`, direct hosters) through ZenYomi's `NetworkHelper.client` (`OkHttpClient` with Cloudflare `CookieJar`, HTTP/2, redirects, and live speed/ETA stats) instead of FFmpeg's HTTP stack, while keeping FFmpeg for `.m3u8` / `.mpd` and multi-track muxing.
 
@@ -17,7 +20,8 @@ ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest H
 
 | Build | Commit | Description |
 |---|---|---|
-| **Build 101** | `08b012a` | Direct `OkHttpClient` internal episode downloader for non-manifest HTTP video streams (Issue #67) |
+| **Build 102** | `b4a998d` | Per-source preferred server memory (playback & downloads) + HTTP `Range` resume & unlimited `callTimeout` (Issue #68) |
+| **Build 101** | `d7b9cdb` | Direct `OkHttpClient` internal episode downloader for non-manifest HTTP video streams (Issue #67) |
 
 ---
 

@@ -1416,6 +1416,27 @@ class PlayerViewModel @JvmOverloads constructor(
             val list = hoster.videoList ?: return@map hoster
             val deduped = list.distinctBy { it.videoUrl.ifBlank { it.videoTitle } }
             hoster.copy(videoList = deduped)
+        }.let { list ->
+            if (hosterIndex == -1) {
+                val preferred = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                    .getPreferredServer(activity, source.id)
+                if (preferred != null && list.any { it.hosterName != Hoster.NO_HOSTER_LIST }) {
+                    val matched = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                        .findMatchingHoster(list, preferred)
+                    if (matched != null) {
+                        listOf(matched) + list.filter { it !== matched }
+                    } else {
+                        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                            activity.toast("Preferred server $preferred unavailable")
+                        }
+                        list
+                    }
+                } else {
+                    list
+                }
+            } else {
+                list
+            }
         }
 
         _hosterList.update { _ -> dedupedHosters }
@@ -1818,6 +1839,11 @@ class PlayerViewModel @JvmOverloads constructor(
             ?: return
         val videoState = hosterState.videoState.getOrNull(videoIndex)
             ?: return
+
+        currentSource.value?.id?.let { srcId ->
+            eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                .setPreferredServer(activity, srcId, hosterState.name)
+        }
 
         if (videoState == Video.State.LOAD_VIDEO) {
             return

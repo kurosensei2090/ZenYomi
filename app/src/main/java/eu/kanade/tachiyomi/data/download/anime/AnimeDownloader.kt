@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.toFFmpegString
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -385,17 +386,39 @@ class AnimeDownloader(
         try {
             if (download.video == null) {
                 // Pull video from network with timeouts so a hanging hoster doesn't stall forever
-                val hosters = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                val rawHosters = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
                     EpisodeLoader.getHosters(download.episode, download.anime, download.source)
                 } ?: emptyList()
-                if (hosters.isEmpty()) {
+                if (rawHosters.isEmpty()) {
                     throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
+                }
+                val preferredServer = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                    .getPreferredServer(context, download.source.id)
+                val hosters = if (preferredServer != null && rawHosters.any { it.hosterName != eu.kanade.tachiyomi.animesource.model.Hoster.NO_HOSTER_LIST }) {
+                    val matched = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                        .findMatchingHoster(rawHosters, preferredServer)
+                    if (matched != null) {
+                        listOf(matched) + rawHosters.filter { it !== matched }
+                    } else {
+                        withUIContext {
+                            context.toast("Preferred server $preferredServer unavailable for ${download.episode.name}")
+                        }
+                        rawHosters
+                    }
+                } else {
+                    rawHosters
                 }
                 val candidateVideos = hosters.flatMap { it.videoList.orEmpty() }
                 if (candidateVideos.isEmpty()) {
                     throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
                 }
-                val bestVideo = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+                val preferredVideo = if (preferredServer != null) {
+                    hosters.firstOrNull()?.takeIf {
+                        it.hosterName.equals(preferredServer, ignoreCase = true) ||
+                            it.hosterName.contains(preferredServer, ignoreCase = true)
+                    }?.videoList?.firstOrNull()
+                } else null
+                val bestVideo = preferredVideo ?: kotlinx.coroutines.withTimeoutOrNull(15_000L) {
                     HosterLoader.getBestVideo(download.source, hosters)
                 } ?: candidateVideos.first()
                 val candidateQueue = linkedSetOf<Video>()
@@ -567,9 +590,9 @@ class AnimeDownloader(
         tmpDir: UniFile,
         filename: String,
     ): UniFile {
+        tmpDir.findFile("$filename.tmp")?.delete()
+        val videoFile = tmpDir.createFile("$filename.tmp")!!
         return flow {
-            tmpDir.findFile("$filename.tmp")?.delete()
-            val videoFile = tmpDir.createFile("$filename.tmp")!!
             try {
                 if (torrentPreferences.torrServerEnable().get() && isTorrent(download.video)) {
                     torrentDownload(download, tmpDir, videoFile, filename)
@@ -579,7 +602,10 @@ class AnimeDownloader(
                     ffmpegDownload(download, tmpDir, videoFile, filename)
                 }
             } catch (e: Exception) {
-                videoFile.delete()
+                // Keep partial .tmp file across retries for direct HTTP Range resume unless cancelled
+                if (e is CancellationException || !canUseDirectHttpDownload(download.video)) {
+                    videoFile.delete()
+                }
                 throw e
             }
 
@@ -646,18 +672,35 @@ class AnimeDownloader(
             }
         }
 
-        val request = okhttp3.Request.Builder()
+        val existingBytes = videoFile.length().coerceAtLeast(0L)
+        val reqBuilder = okhttp3.Request.Builder()
             .url(video.videoUrl)
             .headers(headersBuilder.build())
-            .build()
+        if (existingBytes > 0L) {
+            reqBuilder.header("Range", "bytes=$existingBytes-")
+        }
 
-        val call = networkHelper.client.newCall(request)
+        val downloadClient = networkHelper.client.newBuilder()
+            .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(0, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        val call = downloadClient.newCall(reqBuilder.build())
         call.execute().use { response ->
+            if (response.code == 416) {
+                videoFile.delete()
+                throw Exception("HTTP 416 Range Not Satisfiable, retrying from 0")
+            }
             if (!response.isSuccessful) {
                 throw Exception("HTTP ${response.code}: ${response.message}")
             }
             val body = response.body
+            val isResuming = response.code == 206 && existingBytes > 0L
             val contentLength = body.contentLength()
+            val totalExpectedBytes = if (contentLength > 0L) {
+                if (isResuming) existingBytes + contentLength else contentLength
+            } else {
+                0L
+            }
             val contentType = body.contentType()?.toString()?.lowercase().orEmpty()
             val ext = when {
                 contentType.contains("mp4") || video.videoUrl.substringBefore("?").endsWith(".mp4", ignoreCase = true) -> "mp4"
@@ -665,14 +708,14 @@ class AnimeDownloader(
                 else -> "mkv"
             }
 
-            var totalRead = 0L
+            var totalRead = if (isResuming) existingBytes else 0L
             var lastSampleTimeMs = System.currentTimeMillis()
-            var lastSampleBytes = 0L
+            var lastSampleBytes = totalRead
             var smoothedSpeed = 0L
             val buffer = ByteArray(64 * 1024)
 
             body.byteStream().use { input ->
-                videoFile.openOutputStream().use { output ->
+                videoFile.openOutputStream(isResuming).use { output ->
                     while (true) {
                         if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false) {
                             call.cancel()
@@ -693,11 +736,11 @@ class AnimeDownloader(
                             } else {
                                 (smoothedSpeed * 7L + instantSpeed * 3L) / 10L
                             }
-                            if (contentLength > 0L) {
-                                download.progress = ((totalRead * 100L) / contentLength).toInt().coerceIn(0, 100)
-                                download.estimatedTotalBytes = contentLength
-                                download.etaSeconds = if (smoothedSpeed > 0L && contentLength > totalRead) {
-                                    (contentLength - totalRead) / smoothedSpeed
+                            if (totalExpectedBytes > 0L) {
+                                download.progress = ((totalRead * 100L) / totalExpectedBytes).toInt().coerceIn(0, 100)
+                                download.estimatedTotalBytes = totalExpectedBytes
+                                download.etaSeconds = if (smoothedSpeed > 0L && totalExpectedBytes > totalRead) {
+                                    (totalExpectedBytes - totalRead) / smoothedSpeed
                                 } else {
                                     -1L
                                 }
@@ -722,7 +765,7 @@ class AnimeDownloader(
             }
 
             download.downloadedBytes = totalRead
-            download.estimatedTotalBytes = if (contentLength > 0L) contentLength else totalRead
+            download.estimatedTotalBytes = if (totalExpectedBytes > 0L) totalExpectedBytes else totalRead
             download.progress = 100
             download.notifyStatsUpdated()
             videoFile.renameTo("$filename.$ext")
