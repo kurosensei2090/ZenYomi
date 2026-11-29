@@ -3,7 +3,6 @@ package eu.kanade.domain.base
 import android.content.Context
 import eu.kanade.domain.base.BasePreferences.ExtensionInstaller
 import eu.kanade.tachiyomi.util.system.hasMiuiPackageInstaller
-import eu.kanade.tachiyomi.util.system.isShizukuInstalled
 import kotlinx.coroutines.CoroutineScope
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -18,11 +17,27 @@ class ExtensionInstallerPreference(
 
     override fun key() = "extension_installer"
 
-    val entries get() = listOf(ExtensionInstaller.PRIVATE)
+    val entries get() = if (context.hasMiuiPackageInstaller) {
+        listOf(ExtensionInstaller.LEGACY)
+    } else {
+        listOf(ExtensionInstaller.LEGACY, ExtensionInstaller.PACKAGEINSTALLER)
+    }
 
-    override fun defaultValue() = ExtensionInstaller.PRIVATE
+    override fun defaultValue() = if (context.hasMiuiPackageInstaller) {
+        ExtensionInstaller.LEGACY
+    } else {
+        ExtensionInstaller.PACKAGEINSTALLER
+    }
 
-    private fun check(value: ExtensionInstaller): ExtensionInstaller = ExtensionInstaller.PRIVATE
+    private fun check(value: ExtensionInstaller): ExtensionInstaller {
+        return when (value) {
+            ExtensionInstaller.PACKAGEINSTALLER -> if (context.hasMiuiPackageInstaller) ExtensionInstaller.LEGACY else value
+            ExtensionInstaller.LEGACY -> value
+            ExtensionInstaller.PRIVATE,
+            ExtensionInstaller.SHIZUKU,
+            -> defaultValue()
+        }
+    }
 
     override fun get(): ExtensionInstaller {
         val value = basePref.get()
