@@ -624,6 +624,7 @@
     <string name="show_episode_summaries">Episode summaries</string>
     <string name="label_cs_sources">CS Sources</string>
     <string name="label_cs_extensions">CS Extensions</string>
+    <string name="label_cloudstream">CloudStream</string>
     <string name="tab_discover">Discover</string>
     <string name="tab_library">Library</string>
     <string name="action_select_source">Select source</string>

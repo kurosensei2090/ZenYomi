@@ -3,19 +3,36 @@ package eu.kanade.tachiyomi.ui.browse
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
@@ -116,16 +133,68 @@ data object BrowseTab : Tab {
         val migrateAnime = if (showAnime) migrateAnimeSourceTab() else null
         val migrateManga = if (showManga) migrateMangaSourceTab() else null
 
+        var animeSubIndex by rememberSaveable { mutableIntStateOf(0) }
+        var mangaSubIndex by rememberSaveable { mutableIntStateOf(0) }
+        var csSubIndex by rememberSaveable { mutableIntStateOf(0) }
+
+        val animeTab = if (showAnime && animeSources != null && animeExtensions != null && migrateAnime != null) {
+            buildGroupedBrowseTab(
+                titleRes = AYMR.strings.label_anime,
+                subTabs = listOf(
+                    MR.strings.label_sources to animeSources,
+                    MR.strings.label_extensions to animeExtensions,
+                    MR.strings.label_migration to migrateAnime,
+                ),
+                selectedIndex = animeSubIndex,
+                onSelectIndex = { animeSubIndex = it },
+            )
+        } else {
+            null
+        }
+
+        val mangaTab = if (showManga && mangaSources != null && mangaExtensions != null && migrateManga != null) {
+            buildGroupedBrowseTab(
+                titleRes = AYMR.strings.label_manga,
+                subTabs = listOf(
+                    MR.strings.label_sources to mangaSources,
+                    MR.strings.label_extensions to mangaExtensions,
+                    MR.strings.label_migration to migrateManga,
+                ),
+                selectedIndex = mangaSubIndex,
+                onSelectIndex = { mangaSubIndex = it },
+            )
+        } else {
+            null
+        }
+
+        val csTab = if (showCloudStream && csSources != null && csExtensions != null) {
+            buildGroupedBrowseTab(
+                titleRes = AYMR.strings.label_cloudstream,
+                subTabs = listOf(
+                    MR.strings.label_sources to csSources,
+                    MR.strings.label_extensions to csExtensions,
+                ),
+                selectedIndex = csSubIndex,
+                onSelectIndex = { csSubIndex = it },
+            )
+        } else {
+            null
+        }
+
         val tabs = listOfNotNull(
-            animeSources,
-            mangaSources,
-            csSources,
-            animeExtensions,
-            mangaExtensions,
-            csExtensions,
-            migrateAnime,
-            migrateManga,
-        ).ifEmpty { listOf(animeSources ?: animeSourcesTab()) }.toPersistentList()
+            animeTab,
+            mangaTab,
+            csTab,
+        ).ifEmpty {
+            listOf(
+                buildGroupedBrowseTab(
+                    titleRes = AYMR.strings.label_anime,
+                    subTabs = listOf(MR.strings.label_sources to (animeSources ?: animeSourcesTab())),
+                    selectedIndex = 0,
+                    onSelectIndex = {},
+                ),
+            )
+        }.toPersistentList()
 
         val state = rememberPagerState { tabs.size }
 
@@ -137,19 +206,37 @@ data object BrowseTab : Tab {
             onChangeMangaSearchQuery = { mangaExtensionsScreenModel?.search(it) },
             animeSearchQuery = animeExtensionsState?.searchQuery,
             onChangeAnimeSearchQuery = { animeExtensionsScreenModel?.search(it) },
-            scrollable = true,
+            scrollable = false,
         )
         val currentTabs by rememberUpdatedState(tabs)
         LaunchedEffect(Unit) {
             switchToSubTabChannel.receiveAsFlow()
                 .collectLatest { subTab ->
                     val targetTitleRes = when (subTab) {
-                        SubTab.AnimeSources -> AYMR.strings.label_anime_sources
-                        SubTab.MangaSources -> AYMR.strings.label_manga_sources
-                        SubTab.CsSources -> AYMR.strings.label_cs_sources
-                        SubTab.AnimeExtensions -> AYMR.strings.label_anime_extensions
-                        SubTab.MangaExtensions -> AYMR.strings.label_manga_extensions
-                        SubTab.CsExtensions -> AYMR.strings.label_cs_extensions
+                        SubTab.AnimeSources -> {
+                            animeSubIndex = 0
+                            AYMR.strings.label_anime
+                        }
+                        SubTab.AnimeExtensions -> {
+                            animeSubIndex = 1
+                            AYMR.strings.label_anime
+                        }
+                        SubTab.MangaSources -> {
+                            mangaSubIndex = 0
+                            AYMR.strings.label_manga
+                        }
+                        SubTab.MangaExtensions -> {
+                            mangaSubIndex = 1
+                            AYMR.strings.label_manga
+                        }
+                        SubTab.CsSources -> {
+                            csSubIndex = 0
+                            AYMR.strings.label_cloudstream
+                        }
+                        SubTab.CsExtensions -> {
+                            csSubIndex = 1
+                            AYMR.strings.label_cloudstream
+                        }
                     }
                     val index = currentTabs.indexOfFirst { it.titleRes == targetTitleRes }
                     if (index in 0 until currentTabs.size) {
@@ -161,5 +248,70 @@ data object BrowseTab : Tab {
         LaunchedEffect(Unit) {
             (context as? MainActivity)?.ready = true
         }
+    }
+
+    @Composable
+    private fun buildGroupedBrowseTab(
+        titleRes: StringResource,
+        subTabs: List<Pair<StringResource, TabContent>>,
+        selectedIndex: Int,
+        onSelectIndex: (Int) -> Unit,
+    ): TabContent {
+        val safeIndex = selectedIndex.coerceIn(0, subTabs.lastIndex)
+        val activeSubTab = subTabs[safeIndex].second
+        val badgeNumber = subTabs.firstNotNullOfOrNull { it.second.badgeNumber }
+
+        return TabContent(
+            titleRes = titleRes,
+            badgeNumber = badgeNumber,
+            searchEnabled = activeSubTab.searchEnabled,
+            actions = activeSubTab.actions,
+            numberTitle = activeSubTab.numberTitle,
+            cancelAction = activeSubTab.cancelAction,
+            navigateUp = activeSubTab.navigateUp,
+            content = { contentPadding, snackbarHostState ->
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (subTabs.size > 1) {
+                        SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            subTabs.forEachIndexed { index, (labelRes, subTab) ->
+                                val baseLabel = stringResource(labelRes)
+                                val badge = subTab.badgeNumber
+                                val label = if (badge != null && badge > 0) {
+                                    "$baseLabel ($badge)"
+                                } else {
+                                    baseLabel
+                                }
+                                SegmentedButton(
+                                    selected = safeIndex == index,
+                                    onClick = { onSelectIndex(index) },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = index,
+                                        count = subTabs.size,
+                                    ),
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        activeSubTab.content(contentPadding, snackbarHostState)
+                    }
+                }
+            },
+        )
     }
 }

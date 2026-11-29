@@ -6,10 +6,12 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.7] - 2026-11-28
 
-### 🌟 Overview of Release 1.0.7 (Builds 101 – 103)
-ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest HTTP streams with `Range` resume support (#67, #68), per-source preferred server memory for watching and downloading episodes (#68), and restores standard `PackageInstaller`/`Legacy` extension installation, in-app self-updates, and Safe Browsing defaults without `PRIVATE` APK loading or Shizuku (Build 103).
+### 🌟 Overview of Release 1.0.7 (Builds 101 – 104)
+ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest HTTP streams with `Range` resume support (#67, #68), per-source preferred server memory for watching and downloading episodes (#68), restores standard `PackageInstaller`/`Legacy` extension installation, in-app self-updates, and Safe Browsing defaults without `PRIVATE` APK loading or Shizuku (Build 103), and simplifies the Browse section into 3 main tabs (**Anime**, **Manga**, **CloudStream**) with segmented sub-options for **Sources**, **Extensions**, and **Migrate** (Build 104).
 
-### 🎨 Player, Downloader & Installer Fixes
+### 🎨 Player, Downloader & UI Fixes
+- **3-Tab Browse Layout with Segmented Sub-Options (Build 104)**:
+  - Consolidated the 8 scrollable Browse tabs into 3 clean top-level tabs (**Anime**, **Manga**, **CloudStream**), with a Material 3 segmented pill switcher inside each tab for **Sources**, **Extensions**, and **Migrate** (`BrowseTab`, `TabbedScreen`).
 - **Standard Extension Installer, In-App Updater & Play Protect Fix (Build 103)**:
   - **Restored `PackageInstaller` & `Legacy` Extension Installers (`REQUEST_INSTALL_PACKAGES`)**: Restored Android's standard permission-gated system installer for Manga & Anime extensions and removed `PRIVATE` in-app `.apk` loading (which triggered Play Protect's dropper warning), while keeping `Shizuku` / `ShizukuProvider` removed.
   - **Restored In-App Self-Updater (`NewUpdateScreen`, `AppUpdateNotifier`)**: Restored `AppUpdateDownloadJob` + `installApk` flow for direct in-app updates.
@@ -24,6 +26,7 @@ ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest H
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 104** | `a1c9ce1` | Consolidate Browse into 3 main tabs (Anime, Manga, CloudStream) with segmented pill sub-options |
 | **Build 103** | `30c0bb3` | Restore `PackageInstaller`/`Legacy` extension installers, `REQUEST_INSTALL_PACKAGES`, and in-app updater; remove `PRIVATE` APK loading & `EnableSafeBrowsing=false` |
 | **Build 102** | `b4a998d` | Per-source preferred server memory (playback & downloads) + HTTP `Range` resume & unlimited `callTimeout` (Issue #68) |
 | **Build 101** | `d7b9cdb` | Direct `OkHttpClient` internal episode downloader for non-manifest HTTP video streams (Issue #67) |

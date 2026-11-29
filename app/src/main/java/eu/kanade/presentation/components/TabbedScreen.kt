@@ -62,7 +62,8 @@ fun TabbedScreen(
                 val tab = tabs.getOrNull(safePage) ?: tabs.first()
                 val searchEnabled = tab.searchEnabled
 
-                val isManga = tab.titleRes == AYMR.strings.label_manga_sources ||
+                val isManga = tab.titleRes == AYMR.strings.label_manga ||
+                    tab.titleRes == AYMR.strings.label_manga_sources ||
                     tab.titleRes == AYMR.strings.label_manga_extensions ||
                     tab.titleRes == AYMR.strings.label_migration_manga
 
