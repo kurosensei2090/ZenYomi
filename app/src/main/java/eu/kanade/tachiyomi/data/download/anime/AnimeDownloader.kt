@@ -709,6 +709,13 @@ class AnimeDownloader(
             }
 
             var totalRead = if (isResuming) existingBytes else 0L
+            download.isExactTotalBytes = totalExpectedBytes > 0L
+            download.estimatedTotalBytes = if (totalExpectedBytes > 0L) totalExpectedBytes else 0L
+            download.downloadedBytes = totalRead
+            if (totalExpectedBytes > 0L) {
+                download.progress = ((totalRead * 100L) / totalExpectedBytes).toInt().coerceIn(0, 100)
+            }
+            download.notifyStatsUpdated()
             var lastSampleTimeMs = System.currentTimeMillis()
             var lastSampleBytes = totalRead
             var smoothedSpeed = 0L
@@ -738,6 +745,7 @@ class AnimeDownloader(
                             }
                             if (totalExpectedBytes > 0L) {
                                 download.progress = ((totalRead * 100L) / totalExpectedBytes).toInt().coerceIn(0, 100)
+                                download.isExactTotalBytes = true
                                 download.estimatedTotalBytes = totalExpectedBytes
                                 download.etaSeconds = if (smoothedSpeed > 0L && totalExpectedBytes > totalRead) {
                                     (totalExpectedBytes - totalRead) / smoothedSpeed
@@ -745,6 +753,7 @@ class AnimeDownloader(
                                     -1L
                                 }
                             } else {
+                                download.isExactTotalBytes = false
                                 download.estimatedTotalBytes = 0L
                                 download.etaSeconds = -1L
                             }

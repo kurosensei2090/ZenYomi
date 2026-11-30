@@ -603,8 +603,26 @@ class AnimeScreenModel(
             if (modifiedIndex < 0) return@updateSuccessState successState
 
             val newEpisodes = successState.episodes.toMutableList().apply {
-                val item = removeAt(modifiedIndex)
-                    .copy(downloadState = download.status, downloadProgress = download.progress)
+                val existing = removeAt(modifiedIndex)
+                val sizeText = when (download.status) {
+                    AnimeDownload.State.DOWNLOADING -> download.formatCompactSizeSummary()
+                    AnimeDownload.State.DOWNLOADED -> {
+                        val bytes = download.downloadedBytes.takeIf { it > 0L }
+                            ?: downloadManager.getDownloadedEpisodeSizeBytes(
+                                existing.episode.name,
+                                existing.episode.scanlator,
+                                successState.anime.title,
+                                successState.anime.source,
+                            )
+                        bytes.takeIf { it > 0L }?.let { AnimeDownload.formatBytes(it) }
+                    }
+                    else -> null
+                }
+                val item = existing.copy(
+                    downloadState = download.status,
+                    downloadProgress = download.progress,
+                    downloadSizeText = sizeText,
+                )
                 add(modifiedIndex, item)
             }
             successState.copy(episodes = newEpisodes)
@@ -635,10 +653,26 @@ class AnimeScreenModel(
                 else -> AnimeDownload.State.NOT_DOWNLOADED
             }
 
+            val downloadSizeText = when {
+                activeDownload != null && activeDownload.status == AnimeDownload.State.DOWNLOADING -> {
+                    activeDownload.formatCompactSizeSummary()
+                }
+                downloadState == AnimeDownload.State.DOWNLOADED && !isLocal -> {
+                    downloadManager.getDownloadedEpisodeSizeBytes(
+                        episode.name,
+                        episode.scanlator,
+                        anime.title,
+                        anime.source,
+                    ).takeIf { it > 0L }?.let { AnimeDownload.formatBytes(it) }
+                }
+                else -> null
+            }
+
             EpisodeList.Item(
                 episode = episode,
                 downloadState = downloadState,
                 downloadProgress = activeDownload?.progress ?: 0,
+                downloadSizeText = downloadSizeText,
                 selected = episode.id in selectedEpisodeIds,
             )
         }
@@ -1761,6 +1795,7 @@ sealed class EpisodeList {
         val episode: Episode,
         val downloadState: AnimeDownload.State,
         val downloadProgress: Int,
+        val downloadSizeText: String? = null,
         val selected: Boolean = false,
     ) : EpisodeList() {
         val id = episode.id

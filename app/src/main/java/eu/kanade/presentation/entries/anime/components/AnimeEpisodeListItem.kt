@@ -85,6 +85,7 @@ fun AnimeEpisodeListItem(
     onDownloadClick: ((EpisodeDownloadAction) -> Unit)?,
     onEpisodeSwipe: (LibraryPreferences.EpisodeSwipeAction) -> Unit,
     modifier: Modifier = Modifier,
+    downloadSize: String? = null,
 ) {
     val start = getSwipeAction(
         action = episodeSwipeStartAction,
@@ -135,6 +136,7 @@ fun AnimeEpisodeListItem(
                     downloadStateProvider = downloadStateProvider,
                     downloadProgressProvider = downloadProgressProvider,
                     onDownloadClick = onDownloadClick,
+                    downloadSize = downloadSize,
                 )
                 return@Row
             }
@@ -193,6 +195,7 @@ fun AnimeEpisodeListItem(
                         watchProgress = watchProgress,
                         fillermark = fillermark,
                         scanlator = scanlator,
+                        downloadSize = downloadSize,
                     )
 
                     if (previewUrl != null) {
@@ -224,6 +227,7 @@ private fun RowScope.SimpleEpisodeListItemImpl(
     downloadProgressProvider: () -> Int,
     onDownloadClick: ((EpisodeDownloadAction) -> Unit)?,
     modifier: Modifier = Modifier,
+    downloadSize: String? = null,
 ) {
     Column(
         modifier = modifier.weight(1f),
@@ -243,6 +247,7 @@ private fun RowScope.SimpleEpisodeListItemImpl(
             watchProgress = watchProgress,
             fillermark = fillermark,
             scanlator = scanlator,
+            downloadSize = downloadSize,
         )
     }
 
@@ -413,6 +418,7 @@ private fun EpisodeInformation(
     watchProgress: String?,
     fillermark: Boolean,
     scanlator: String?,
+    downloadSize: String? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         val subtitleStyle = MaterialTheme.typography.bodySmall
@@ -438,7 +444,7 @@ private fun EpisodeInformation(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (watchProgress != null || scanlator != null) DotSeparatorText()
+                if (watchProgress != null || scanlator != null || downloadSize != null) DotSeparatorText()
             }
             if (watchProgress != null) {
                 Text(
@@ -447,11 +453,19 @@ private fun EpisodeInformation(
                     overflow = TextOverflow.Ellipsis,
                     color = LocalContentColor.current.copy(alpha = DISABLED_ALPHA),
                 )
-                if (scanlator != null) DotSeparatorText()
+                if (scanlator != null || downloadSize != null) DotSeparatorText()
             }
             if (scanlator != null) {
                 Text(
                     text = scanlator,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (downloadSize != null) DotSeparatorText()
+            }
+            if (downloadSize != null) {
+                Text(
+                    text = downloadSize,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

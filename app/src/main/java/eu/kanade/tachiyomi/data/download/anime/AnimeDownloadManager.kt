@@ -188,6 +188,19 @@ class AnimeDownloadManager(
         ).apply { status = Video.State.READY }
     }
 
+    fun getDownloadedEpisodeSizeBytes(
+        episodeName: String,
+        episodeScanlator: String?,
+        animeTitle: String,
+        sourceId: Long,
+    ): Long {
+        val source = sourceManager.get(sourceId) ?: return 0L
+        val episodeDir = provider.findEpisodeDir(episodeName, episodeScanlator, animeTitle, source) ?: return 0L
+        return episodeDir.listFiles().orEmpty()
+            .filter { it.isFile && "video" in it.type.orEmpty() }
+            .sumOf { it.length().coerceAtLeast(0L) }
+    }
+
     /**
      * Returns true if the episode is downloaded.
      *

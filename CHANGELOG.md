@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.7] - 2026-11-28
 
-### 🌟 Overview of Release 1.0.7 (Builds 101 – 105)
-ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest HTTP streams with `Range` resume support (#67, #68), per-source preferred server memory for watching and downloading episodes (#68), restores standard `PackageInstaller`/`Legacy` extension installation, in-app self-updates, and Safe Browsing defaults without `PRIVATE` APK loading or Shizuku (Build 103), simplifies the Browse section into 3 main tabs (**Anime**, **Manga**, **CloudStream**) with segmented sub-options (Build 104), and adds Appearance settings to toggle **Anime Home (Discover)** on/off and choose the default **Anime start page** (`Discover` or `Library`) (#69, Build 105).
+### 🌟 Overview of Release 1.0.7 (Builds 101 – 106)
+ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest HTTP streams with `Range` resume support (#67, #68), per-source preferred server memory for watching and downloading episodes (#68), restores standard `PackageInstaller`/`Legacy` extension installation, in-app self-updates, and Safe Browsing defaults without `PRIVATE` APK loading or Shizuku (Build 103), simplifies the Browse section into 3 main tabs (**Anime**, **Manga**, **CloudStream**) with segmented sub-options (Build 104), adds Appearance settings to toggle **Anime Home (Discover)** on/off and choose the default **Anime start page** (#69, Build 105), and displays exact episode file sizes during download and after download in the episode list (#71, Build 106).
 
 ### 🎨 Player, Downloader & UI Fixes
+- **Episode Actual File Size Display (Issue #71, Build 106)**:
+  - Removed the `~` estimate prefix when `AnimeDownloader` receives an exact HTTP `Content-Length` (`isExactTotalBytes`), and emitted initial size stats immediately upon receiving response headers.
+  - Added `AnimeDownloadManager.getDownloadedEpisodeSizeBytes()` and displayed episode file sizes live during download (`downloaded / total`) and after download (`245.0 MB`) in `AnimeEpisodeListItem` (`AnimeScreenModel`, `AnimeScreen`).
 - **Anime Home Toggle & Start Page Setting (Issue #69, Build 105)**:
   - Added **Show Anime Home** toggle (`SourcePreferences.showAnimeHome()`) and **Anime start page** selector (`SourcePreferences.animeStartPage()`) in *Settings → Appearance* (`SettingsAppearanceScreen`) and `AnimeLibraryTab`.
   - Disabling **Show Anime Home** hides the `Discover | Library` tab bar in the Anime section and opens directly into the Anime Library.
@@ -29,6 +32,7 @@ ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest H
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 106** | `57d665d` | Display actual episode file size during download and after download in episode list (Issue #71) |
 | **Build 105** | `c5b99ae` | Add Show Anime Home toggle and Anime start page selector (`Discover` / `Library`) in Appearance settings (Issue #69) |
 | **Build 104** | `a1c9ce1` | Consolidate Browse into 3 main tabs (Anime, Manga, CloudStream) with segmented pill sub-options |
 | **Build 103** | `30c0bb3` | Restore `PackageInstaller`/`Legacy` extension installers, `REQUEST_INSTALL_PACKAGES`, and in-app updater; remove `PRIVATE` APK loading & `EnableSafeBrowsing=false` |

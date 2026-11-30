@@ -65,6 +65,10 @@ data class AnimeDownload(
     @Volatile
     var etaSeconds: Long = -1L
 
+    @Transient
+    @Volatile
+    var isExactTotalBytes: Boolean = false
+
     fun notifyStatsUpdated() {
         statsStateFlow.value = System.nanoTime()
     }
@@ -74,20 +78,24 @@ data class AnimeDownload(
         estimatedTotalBytes = 0L
         downloadSpeedBytesPerSec = 0L
         etaSeconds = -1L
+        isExactTotalBytes = false
         notifyStatsUpdated()
+    }
+
+    fun formatCompactSizeSummary(): String? {
+        if (downloadedBytes <= 0L) return null
+        val prefix = if (isExactTotalBytes) "" else "~"
+        return if (estimatedTotalBytes > downloadedBytes) {
+            "${formatBytes(downloadedBytes)} / $prefix${formatBytes(estimatedTotalBytes)}"
+        } else {
+            formatBytes(downloadedBytes)
+        }
     }
 
     fun formatStatsSummary(): String? {
         if (downloadedBytes <= 0L && downloadSpeedBytesPerSec <= 0L) return null
         val parts = mutableListOf<String>()
-        if (downloadedBytes > 0L) {
-            val sizeText = if (estimatedTotalBytes > downloadedBytes) {
-                "${formatBytes(downloadedBytes)} / ~${formatBytes(estimatedTotalBytes)}"
-            } else {
-                formatBytes(downloadedBytes)
-            }
-            parts.add(sizeText)
-        }
+        formatCompactSizeSummary()?.let { parts.add(it) }
         if (downloadSpeedBytesPerSec > 0L) {
             parts.add("${formatBytes(downloadSpeedBytesPerSec)}/s")
         }
