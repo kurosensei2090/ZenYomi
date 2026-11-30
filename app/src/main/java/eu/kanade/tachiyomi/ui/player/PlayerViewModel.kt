@@ -1412,10 +1412,16 @@ class PlayerViewModel @JvmOverloads constructor(
     fun loadHosters(source: AnimeSource, hosterList: List<Hoster>, hosterIndex: Int, videoIndex: Int) {
         val hasFoundPreferredVideo = AtomicBoolean(false)
 
+        val preferredQuality = if (hosterIndex == -1) {
+            eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                .getPreferredQuality(activity, source.id)
+        } else null
         val dedupedHosters = hosterList.map { hoster ->
             val list = hoster.videoList ?: return@map hoster
             val deduped = list.distinctBy { it.videoUrl.ifBlank { it.videoTitle } }
-            hoster.copy(videoList = deduped)
+            val ordered = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                .prioritizeVideosByQuality(deduped, preferredQuality)
+            hoster.copy(videoList = ordered)
         }.let { list ->
             if (hosterIndex == -1) {
                 val preferred = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
@@ -1842,7 +1848,7 @@ class PlayerViewModel @JvmOverloads constructor(
 
         currentSource.value?.id?.let { srcId ->
             eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
-                .setPreferredServer(activity, srcId, hosterState.name)
+                .setPreferredServer(activity, srcId, hosterState.name, video.videoTitle)
         }
 
         if (videoState == Video.State.LOAD_VIDEO) {

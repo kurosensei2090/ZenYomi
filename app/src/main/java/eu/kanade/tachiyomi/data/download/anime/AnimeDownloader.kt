@@ -394,6 +394,8 @@ class AnimeDownloader(
                 }
                 val preferredServer = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
                     .getPreferredServer(context, download.source.id)
+                val preferredQuality = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                    .getPreferredQuality(context, download.source.id)
                 val hosters = if (preferredServer != null && rawHosters.any { it.hosterName != eu.kanade.tachiyomi.animesource.model.Hoster.NO_HOSTER_LIST }) {
                     val matched = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
                         .findMatchingHoster(rawHosters, preferredServer)
@@ -408,7 +410,10 @@ class AnimeDownloader(
                 } else {
                     rawHosters
                 }
-                val candidateVideos = hosters.flatMap { it.videoList.orEmpty() }
+                val candidateVideos = hosters.flatMap {
+                    eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                        .prioritizeVideosByQuality(it.videoList.orEmpty(), preferredQuality)
+                }
                 if (candidateVideos.isEmpty()) {
                     throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
                 }
@@ -416,8 +421,14 @@ class AnimeDownloader(
                     hosters.firstOrNull()?.takeIf {
                         it.hosterName.equals(preferredServer, ignoreCase = true) ||
                             it.hosterName.contains(preferredServer, ignoreCase = true)
-                    }?.videoList?.firstOrNull()
-                } else null
+                    }?.videoList?.let {
+                        eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                            .findBestMatchingVideo(it, preferredQuality)
+                    }
+                } else {
+                    eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                        .findBestMatchingVideo(candidateVideos, preferredQuality)
+                }
                 val bestVideo = preferredVideo ?: kotlinx.coroutines.withTimeoutOrNull(15_000L) {
                     HosterLoader.getBestVideo(download.source, hosters)
                 } ?: candidateVideos.first()

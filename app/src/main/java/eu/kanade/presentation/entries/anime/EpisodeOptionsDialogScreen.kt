@@ -221,6 +221,12 @@ class EpisodeOptionsDialogScreenModel(
 
             _hosterState.update { _ -> Result.success(initialHosterState) }
 
+            val appContext = Injekt.get<android.app.Application>()
+            val preferredServer = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                .getPreferredServer(appContext, sourceId)
+            val preferredQuality = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                .getPreferredQuality(appContext, sourceId)
+
             try {
                 hosterList.mapIndexed { hosterIdx, hoster ->
                     async {
@@ -229,13 +235,24 @@ class EpisodeOptionsDialogScreenModel(
                         _hosterState.updateAt(hosterIdx, hosterState)
 
                         if (hosterState is HosterState.Ready) {
-                            val prefIndex = hosterState.videoList.indexOfFirst { it.preferred }
-                            if (prefIndex != -1) {
-                                if (hasFoundPreferredVideo.compareAndSet(false, true)) {
-                                    val success =
-                                        loadVideo(source, hosterState.videoList[prefIndex], hosterIdx, prefIndex)
-                                    if (!success) {
-                                        hasFoundPreferredVideo.set(false)
+                            val isPreferredServerMatch = preferredServer == null ||
+                                hoster.hosterName.equals(preferredServer, ignoreCase = true) ||
+                                hoster.hosterName.contains(preferredServer, ignoreCase = true)
+                            if (isPreferredServerMatch) {
+                                val prefVideo = if (preferredServer != null) {
+                                    eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                                        .findBestMatchingVideo(hosterState.videoList, preferredQuality)
+                                } else {
+                                    hosterState.videoList.firstOrNull { it.preferred }
+                                }
+                                val prefIndex = prefVideo?.let { hosterState.videoList.indexOf(it) } ?: -1
+                                if (prefIndex != -1) {
+                                    if (hasFoundPreferredVideo.compareAndSet(false, true)) {
+                                        val success =
+                                            loadVideo(source, hosterState.videoList[prefIndex], hosterIdx, prefIndex)
+                                        if (!success) {
+                                            hasFoundPreferredVideo.set(false)
+                                        }
                                     }
                                 }
                             }
@@ -593,7 +610,7 @@ private fun VideoList(
                     val chosenHosterName = hosterStateList.getOrNull(selectedHosterVideoIndex.first)?.name
                     if (!chosenHosterName.isNullOrBlank()) {
                         eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
-                            .setPreferredServer(context, anime.source, chosenHosterName)
+                            .setPreferredServer(context, anime.source, chosenHosterName, currentVideo.videoTitle)
                     }
                     downloadManager.downloadEpisodes(
                         anime,

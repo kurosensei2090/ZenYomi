@@ -495,14 +495,13 @@ class ExoPlayerActivity : BaseActivity() {
                     null
                 }
 
+                val preferredQuality = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                    .getPreferredQuality(this@ExoPlayerActivity, source.id)
                 val hosterAndVideo = withContext(Dispatchers.IO) {
                     if (targetHoster != null) {
                         try {
-                            val hosterState = EpisodeLoader.loadHosterVideos(source, targetHoster)
-                            val chosenVideo = if (hosterState is eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState.Ready && hosterState.videoList.isNotEmpty()) {
-                                HosterLoader.getResolvedVideo(source, hosterState.videoList.first())
-                            } else null
-                            if (chosenVideo != null && chosenVideo.videoUrl.isNotEmpty()) {
+                            val chosenVideo = resolveFirstPlayableVideo(source, targetHoster, preferredQuality)
+                            if (chosenVideo != null) {
                                 Pair(targetHoster, chosenVideo)
                             } else {
                                 HosterLoader.getBestHosterAndVideo(source, hosters)
@@ -543,6 +542,31 @@ class ExoPlayerActivity : BaseActivity() {
         }
     }
 
+    private suspend fun resolveFirstPlayableVideo(
+        source: eu.kanade.tachiyomi.animesource.AnimeSource,
+        hoster: Hoster,
+        preferredQuality: String?,
+    ): Video? {
+        val hosterState = EpisodeLoader.loadHosterVideos(source, hoster)
+        if (hosterState !is eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState.Ready ||
+            hosterState.videoList.isEmpty()
+        ) {
+            return null
+        }
+        val candidates = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+            .prioritizeVideosByQuality(hosterState.videoList, preferredQuality)
+        for (candidate in candidates) {
+            try {
+                val resolved = HosterLoader.getResolvedVideo(source, candidate)
+                if (resolved != null && resolved.videoUrl.isNotEmpty()) {
+                    return resolved
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        return null
+    }
+
     private fun switchToNextServer(resumePosition: Long = -1L, reason: String? = null) {
         val currentHosterName = selectedHosterNameState.value
         if (currentHosterName.isNotEmpty()) {
@@ -580,14 +604,13 @@ class ExoPlayerActivity : BaseActivity() {
                     isBufferingState.value = false
                     return@launch
                 }
-                val hosterState = withContext(Dispatchers.IO) {
-                    EpisodeLoader.loadHosterVideos(source, nextHoster)
+                val preferredQuality = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                    .getPreferredQuality(this@ExoPlayerActivity, source.id)
+                val chosenVideo = withContext(Dispatchers.IO) {
+                    resolveFirstPlayableVideo(source, nextHoster, preferredQuality)
                 }
-                val chosenVideo = if (hosterState is eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState.Ready && hosterState.videoList.isNotEmpty()) {
-                    HosterLoader.getResolvedVideo(source, hosterState.videoList.first())
-                } else null
 
-                if (chosenVideo != null && chosenVideo.videoUrl.isNotEmpty()) {
+                if (chosenVideo != null) {
                     currentVideo = chosenVideo
                     selectedHosterNameState.value = nextHoster.hosterName
                     loadingStatusTextState.value = "Switching to ${nextHoster.hosterName}…"
@@ -2186,16 +2209,15 @@ class ExoPlayerActivity : BaseActivity() {
                                                     try {
                                                         isBufferingState.value = true
                                                         val source = sourceManager.get(currentAnime?.source ?: -1L) ?: return@launch
-                                                        val hosterState = withContext(Dispatchers.IO) {
-                                                            EpisodeLoader.loadHosterVideos(source, hoster)
+                                                        val preferredQuality = eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
+                                                            .getPreferredQuality(this@ExoPlayerActivity, source.id)
+                                                        val chosenVideo = withContext(Dispatchers.IO) {
+                                                            resolveFirstPlayableVideo(source, hoster, preferredQuality)
                                                         }
-                                                        val chosenVideo = if (hosterState is eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState.Ready && hosterState.videoList.isNotEmpty()) {
-                                                            HosterLoader.getResolvedVideo(source, hosterState.videoList.first())
-                                                        } else null
 
-                                                        if (chosenVideo != null && chosenVideo.videoUrl.isNotEmpty()) {
+                                                        if (chosenVideo != null) {
                                                             eu.kanade.tachiyomi.ui.player.loader.PreferredServerPreferences
-                                                                .setPreferredServer(this@ExoPlayerActivity, source.id, hoster.hosterName)
+                                                                .setPreferredServer(this@ExoPlayerActivity, source.id, hoster.hosterName, chosenVideo.videoTitle)
                                                             currentVideo = chosenVideo
                                                             selectedHosterNameState.value = hoster.hosterName
                                                             failedHosterNames.remove(hoster.hosterName)
