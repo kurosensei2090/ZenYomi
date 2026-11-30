@@ -427,6 +427,9 @@
     <string name="label_watched_duration">Watched duration</string>
     <string name="label_watched_episodes">Watched</string>
     <string name="pref_start_screen">Start Screen</string>
+    <string name="pref_show_anime_home">Show Anime Home</string>
+    <string name="pref_show_anime_home_summary">Show the Home (Discover) tab in the Anime section</string>
+    <string name="pref_anime_start_page">Anime start page</string>
     <string name="pref_library_manga_columns">Manga items per row</string>
     <string name="pref_library_anime_columns">Anime items per row</string>
     <string name="pref_bottom_nav_no_history">Move History to the More tab</string>

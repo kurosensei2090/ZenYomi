@@ -34,8 +34,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -144,16 +147,20 @@ data object AnimeLibraryTab : Tab {
 
         val defaultTitle = stringResource(AYMR.strings.label_anime_library)
 
-        val discoverScreenModel = rememberScreenModel { AnimeDiscoverScreenModel() }
-        val discoverState by discoverScreenModel.state.collectAsState()
         val sourcePreferences: SourcePreferences by injectLazy()
-        var currentMode by sourcePreferences.animeHomeScreenMode().asState(scope)
-        val isDiscover = currentMode == "DISCOVER"
+        val showAnimeHome by sourcePreferences.showAnimeHome().asState(scope)
+        val animeStartPage by sourcePreferences.animeStartPage().asState(scope)
+        val discoverScreenModel = if (showAnimeHome) rememberScreenModel { AnimeDiscoverScreenModel() } else null
+        val discoverState = discoverScreenModel?.state?.collectAsState()?.value
+
+        var currentMode by rememberSaveable(animeStartPage) { mutableStateOf(animeStartPage) }
+        val effectiveMode = if (showAnimeHome) currentMode else "LIBRARY"
+        val isDiscover = effectiveMode == "DISCOVER"
 
         Scaffold(
             topBar = { scrollBehavior ->
                 Column {
-                    val activeSearchQuery = if (isDiscover) discoverState.searchQuery else state.searchQuery
+                    val activeSearchQuery = if (isDiscover && discoverState != null) discoverState.searchQuery else state.searchQuery
                     val title = if (isDiscover) {
                         LibraryToolbarTitle(
                             text = stringResource(AYMR.strings.tab_discover),
@@ -179,7 +186,7 @@ data object AnimeLibraryTab : Tab {
                         },
                         onClickFilter = screenModel::showSettingsDialog,
                         onClickRefresh = {
-                            if (isDiscover) {
+                            if (isDiscover && discoverScreenModel != null) {
                                 discoverScreenModel.refresh()
                             } else {
                                 onClickRefresh(
@@ -202,7 +209,7 @@ data object AnimeLibraryTab : Tab {
                         },
                         searchQuery = activeSearchQuery,
                         onSearchQueryChange = { q ->
-                            if (isDiscover) {
+                            if (isDiscover && discoverScreenModel != null) {
                                 discoverScreenModel.search(q)
                             } else {
                                 screenModel.search(q)
@@ -216,18 +223,18 @@ data object AnimeLibraryTab : Tab {
                         scrollBehavior = scrollBehavior.takeIf { !tabVisible }, // For scroll overlay when no tab
                     )
 
-                    if (activeSearchQuery == null && state.selection.isEmpty()) {
+                    if (showAnimeHome && activeSearchQuery == null && state.selection.isEmpty()) {
                         PrimaryTabRow(
-                            selectedTabIndex = if (currentMode == "DISCOVER") 0 else 1,
+                            selectedTabIndex = if (effectiveMode == "DISCOVER") 0 else 1,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Tab(
-                                selected = currentMode == "DISCOVER",
+                                selected = effectiveMode == "DISCOVER",
                                 onClick = { currentMode = "DISCOVER" },
                                 text = {
                                     Text(
                                         text = stringResource(AYMR.strings.tab_discover),
-                                        fontWeight = if (currentMode == "DISCOVER") FontWeight.Bold else FontWeight.Normal,
+                                        fontWeight = if (effectiveMode == "DISCOVER") FontWeight.Bold else FontWeight.Normal,
                                     )
                                 },
                                 icon = {
@@ -240,12 +247,12 @@ data object AnimeLibraryTab : Tab {
                                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Tab(
-                                selected = currentMode == "LIBRARY",
+                                selected = effectiveMode == "LIBRARY",
                                 onClick = { currentMode = "LIBRARY" },
                                 text = {
                                     Text(
                                         text = stringResource(AYMR.strings.tab_library),
-                                        fontWeight = if (currentMode == "LIBRARY") FontWeight.Bold else FontWeight.Normal,
+                                        fontWeight = if (effectiveMode == "LIBRARY") FontWeight.Bold else FontWeight.Normal,
                                     )
                                 },
                                 icon = {
@@ -262,7 +269,7 @@ data object AnimeLibraryTab : Tab {
                 }
             },
             bottomBar = {
-                if (currentMode == "LIBRARY") {
+                if (effectiveMode == "LIBRARY") {
                     LibraryBottomActionMenu(
                         visible = state.selectionMode,
                         onChangeCategoryClicked = screenModel::openChangeCategoryDialog,
@@ -278,7 +285,7 @@ data object AnimeLibraryTab : Tab {
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         ) { contentPadding ->
             when {
-                currentMode == "DISCOVER" -> {
+                isDiscover && discoverState != null && discoverScreenModel != null -> {
                     AnimeDiscoverContent(
                         state = discoverState,
                         contentPadding = contentPadding,
@@ -439,10 +446,10 @@ data object AnimeLibraryTab : Tab {
             null -> {}
         }
 
-        val isDiscoverSearching = isDiscover && discoverState.searchQuery != null
+        val isDiscoverSearching = isDiscover && discoverState?.searchQuery != null
         BackHandler(enabled = isDiscoverSearching || state.selectionMode || state.searchQuery != null) {
             when {
-                isDiscoverSearching -> discoverScreenModel.search(null)
+                isDiscoverSearching -> discoverScreenModel?.search(null)
                 state.selectionMode -> screenModel.clearSelection()
                 state.searchQuery != null -> screenModel.search(null)
             }

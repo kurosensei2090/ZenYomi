@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.NavStyle
 import eu.kanade.domain.ui.model.StartScreen
@@ -22,6 +23,7 @@ import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -141,6 +143,28 @@ object SettingsAppearanceScreen : SearchableSettings {
                         true
                     },
                 ),
+                run {
+                    val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
+                    val showAnimeHome by sourcePreferences.showAnimeHome().collectAsState()
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = sourcePreferences.showAnimeHome(),
+                        title = stringResource(AYMR.strings.pref_show_anime_home),
+                        subtitle = stringResource(AYMR.strings.pref_show_anime_home_summary),
+                    )
+                },
+                run {
+                    val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
+                    val showAnimeHome by sourcePreferences.showAnimeHome().collectAsState()
+                    Preference.PreferenceItem.ListPreference(
+                        preference = sourcePreferences.animeStartPage(),
+                        entries = persistentMapOf(
+                            "DISCOVER" to stringResource(AYMR.strings.tab_discover),
+                            "LIBRARY" to stringResource(AYMR.strings.tab_library),
+                        ),
+                        title = stringResource(AYMR.strings.pref_anime_start_page),
+                        enabled = showAnimeHome,
+                    )
+                },
                 Preference.PreferenceItem.ListPreference(
                     preference = uiPreferences.navStyle(),
                     entries = NavStyle.entries
