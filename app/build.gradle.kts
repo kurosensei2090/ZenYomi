@@ -2,6 +2,7 @@ import mihon.buildlogic.Config
 import mihon.buildlogic.getBuildTime
 import mihon.buildlogic.getCommitCount
 import mihon.buildlogic.getGitSha
+import java.util.Properties
 
 plugins {
     id("mihon.android.application")
@@ -45,11 +46,23 @@ android {
     signingConfigs {
         create("release") {
             val keyFile = rootProject.file("zenyomi.keystore")
-            if (keyFile.exists()) {
+            val localProps = Properties().apply {
+                val propsFile = rootProject.file("local.properties")
+                if (propsFile.exists()) {
+                    propsFile.inputStream().use { load(it) }
+                }
+            }
+            val resolvedStorePassword = System.getenv("KEYSTORE_PASSWORD")
+                ?: localProps.getProperty("KEYSTORE_PASSWORD")
+            val resolvedKeyAlias = System.getenv("KEY_ALIAS")
+                ?: localProps.getProperty("KEY_ALIAS")
+            val resolvedKeyPassword = System.getenv("KEY_PASSWORD")
+                ?: localProps.getProperty("KEY_PASSWORD")
+            if (keyFile.exists() && !resolvedStorePassword.isNullOrBlank() && !resolvedKeyAlias.isNullOrBlank() && !resolvedKeyPassword.isNullOrBlank()) {
                 storeFile = keyFile
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "zenyomiapp"
-                keyAlias = System.getenv("KEY_ALIAS") ?: "zenyomi"
-                keyPassword = System.getenv("KEY_PASSWORD") ?: "zenyomiapp"
+                storePassword = resolvedStorePassword
+                keyAlias = resolvedKeyAlias
+                keyPassword = resolvedKeyPassword
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
