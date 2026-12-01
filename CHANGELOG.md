@@ -6,10 +6,12 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.7] - 2026-11-28
 
-### 🌟 Overview of Release 1.0.7 (Builds 101 – 107)
-ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest HTTP streams with `Range` resume support (#67, #68), per-source preferred server and quality memory for watching, downloading, and server failover (#68, #72), restores standard `PackageInstaller`/`Legacy` extension installation, in-app self-updates, and Safe Browsing defaults without `PRIVATE` APK loading or Shizuku (Build 103), simplifies the Browse section into 3 main tabs (**Anime**, **Manga**, **CloudStream**) with segmented sub-options (Build 104), adds Appearance settings to toggle **Anime Home (Discover)** on/off and choose the default **Anime start page** (#69, Build 105), and displays exact episode file sizes during download and after download in the episode list (#71, Build 106).
+### 🌟 Overview of Release 1.0.7 (Builds 101 – 108)
+ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest HTTP streams with `Range` resume support (#67, #68), per-source preferred server and quality memory for watching, downloading, and server failover (#68, #72), restores standard `PackageInstaller`/`Legacy` extension installation, in-app self-updates, and Safe Browsing defaults without `PRIVATE` APK loading or Shizuku (Build 103), simplifies the Browse section into 3 main tabs (**Anime**, **Manga**, **CloudStream**) with segmented sub-options (Build 104), adds Appearance settings to toggle **Anime Home (Discover)** on/off and choose the default **Anime start page** (#69, Build 105), displays exact episode file sizes during download and after download (#71, Build 106), and removes hardcoded CloudStream Quick Presets repository links (Build 108).
 
 ### 🎨 Player, Downloader & UI Fixes
+- **Remove CloudStream Quick Presets (Build 108)**:
+  - Removed the hardcoded **Quick Presets** third-party repository buttons and example name from the Add CloudStream Repository dialog (`CloudStreamExtensionsTab`).
 - **Preferred Server + Quality Memory & Improved Failover (Issue #72, Build 107)**:
   - Extended `PreferredServerPreferences` to remember both the selected server and preferred quality (`1080p`, `720p`, etc.) per source, and prioritize matching-quality links across `AnimeDownloader`, `ExoPlayerActivity`, `PlayerViewModel`, and `EpisodeOptionsDialogScreen`.
   - Added `resolveFirstPlayableVideo()` in `ExoPlayerActivity` so initial load, manual server switches, and auto-failover (`switchToNextServer`) apply the preferred quality and try all links on the target/migrated server before falling back.
@@ -35,6 +37,7 @@ ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest H
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 108** | `5842285` | Remove hardcoded Quick Presets third-party repository links from Add CloudStream Repository dialog |
 | **Build 107** | `79f92e0` | Remember preferred quality alongside preferred server per source and apply to downloads, episode options, manual switch, and failover (Issue #72) |
 | **Build 106** | `57d665d` | Display actual episode file size during download and after download in episode list (Issue #71) |
 | **Build 105** | `c5b99ae` | Add Show Anime Home toggle and Anime start page selector (`Discover` / `Library`) in Appearance settings (Issue #69) |

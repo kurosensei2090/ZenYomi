@@ -739,13 +739,8 @@ class CloudStreamManager(
                 val lang = obj["language"]?.jsonPrimitive?.contentOrNull ?: "en"
                 val tvTypes = obj["tvTypes"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
 
-                // Upgrade guard: Replace legacy broken native AnimeDay (v22/v23) with stable pure-Kotlin v29
-                var finalPluginUrl = pluginUrl
-                var finalVersion = baseVersion
-                if ((internalName.equals("AnimeDay", ignoreCase = true) || name.contains("AnimeDay", ignoreCase = true)) && finalVersion < 29) {
-                    finalPluginUrl = "https://github.com/mehdigm4life/mehdigm-stream/raw/refs/heads/main/build/AnimeDay.cs3"
-                    finalVersion = 29
-                }
+                val finalPluginUrl = pluginUrl
+                val finalVersion = baseVersion
 
                 if (!iconUrl.isNullOrBlank()) {
                     recordPluginIcon(internalName, iconUrl)
