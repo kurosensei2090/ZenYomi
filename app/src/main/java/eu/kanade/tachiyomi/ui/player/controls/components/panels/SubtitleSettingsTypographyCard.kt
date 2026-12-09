@@ -18,6 +18,9 @@
 package eu.kanade.tachiyomi.ui.player.controls.components.panels
 
 import android.annotation.SuppressLint
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.BorderStyle
 import androidx.compose.material.icons.filled.Check
@@ -42,6 +46,7 @@ import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,9 +56,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.yubyf.truetypeparser.TTFFile
@@ -67,10 +74,13 @@ import eu.kanade.tachiyomi.ui.player.controls.CARDS_MAX_WIDTH
 import eu.kanade.tachiyomi.ui.player.controls.panelCardsColors
 import eu.kanade.tachiyomi.ui.player.settings.SubtitleJustification
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
+import eu.kanade.tachiyomi.util.system.toast
 import `is`.xyz.mpv.MPVLib
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import tachiyomi.core.common.preference.deleteAndGet
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.i18n.MR
@@ -85,12 +95,15 @@ import uy.kohesive.injekt.api.get
 fun SubtitleSettingsTypographyCard(
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val preferences = remember { Injekt.get<SubtitlePreferences>() }
     val storageManager = remember { Injekt.get<StorageManager>() }
     var isExpanded by remember { mutableStateOf(true) }
 
     val fontsDir = storageManager.getFontsDirectory()
-    val fonts by remember { mutableStateOf(mutableListOf(preferences.subtitleFont().defaultValue())) }
+    val mpvFontsDir = remember(context) { File(context.filesDir, "mpv_fonts").apply { mkdirs() } }
+    var fonts by remember { mutableStateOf(listOf(preferences.subtitleFont().defaultValue())) }
     var fontsLoadingIndicator: (@Composable () -> Unit)? by remember {
         val indicator: (@Composable () -> Unit) = {
             CircularProgressIndicator(Modifier.size(32.dp))
@@ -98,20 +111,32 @@ fun SubtitleSettingsTypographyCard(
         mutableStateOf(indicator)
     }
     LaunchedEffect(Unit) {
-        if (fontsDir == null) {
-            fontsLoadingIndicator = null
-            return@LaunchedEffect
-        }
         withContext(Dispatchers.IO) {
-            fontsDir.listFiles()?.filter { file ->
+            val loadedFonts = mutableListOf(preferences.subtitleFont().defaultValue())
+            fontsDir?.listFiles()?.filter { file ->
                 file.name?.lowercase()?.matches(FONT_EXTENSION_REGEX) == true
-            }?.mapNotNull {
-                runCatching { TTFFile.open(it.openInputStream()).families.values.first() }.getOrNull()
-            }?.let {
-                fonts.addAll(
-                    it.distinct(),
-                )
+            }?.forEach { fontUniFile ->
+                val name = fontUniFile.name ?: return@forEach
+                val dest = File(mpvFontsDir, name)
+                if (!dest.exists() || dest.length() != fontUniFile.length()) {
+                    runCatching {
+                        fontUniFile.openInputStream().use { input ->
+                            dest.outputStream().use { output -> input.copyTo(output) }
+                        }
+                    }
+                }
             }
+            mpvFontsDir.listFiles()?.filter { file ->
+                file.isFile && file.name.lowercase().matches(FONT_EXTENSION_REGEX)
+            }?.forEach { file ->
+                val family = runCatching {
+                    file.inputStream().use { TTFFile.open(it).families.values.firstOrNull() }
+                }.getOrNull() ?: file.nameWithoutExtension
+                if (family.isNotBlank() && family !in loadedFonts) {
+                    loadedFonts.add(family)
+                }
+            }
+            fonts = loadedFonts
             fontsLoadingIndicator = null
         }
     }
@@ -235,6 +260,51 @@ fun SubtitleSettingsTypographyCard(
                     }
                 }
             }
+            val fontPickerLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument(),
+            ) { uri ->
+                if (uri == null) return@rememberLauncherForActivityResult
+                scope.launch {
+                    try {
+                        val importedFamily = withContext(Dispatchers.IO) {
+                            var fileName = "custom_font.ttf"
+                            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (idx != -1 && cursor.moveToFirst()) {
+                                    cursor.getString(idx)?.takeIf { it.isNotBlank() }?.let { fileName = it }
+                                }
+                            }
+                            if (!fileName.lowercase().matches(FONT_EXTENSION_REGEX)) {
+                                fileName = "$fileName.ttf"
+                            }
+                            val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                            val destFile = File(mpvFontsDir, safeName)
+                            context.contentResolver.openInputStream(uri)?.use { input ->
+                                destFile.outputStream().use { output -> input.copyTo(output) }
+                            } ?: throw IllegalStateException("Cannot read font file")
+                            runCatching {
+                                fontsDir?.createFile(safeName)?.openOutputStream()?.use { out ->
+                                    destFile.inputStream().use { it.copyTo(out) }
+                                }
+                            }
+                            runCatching {
+                                destFile.inputStream().use { TTFFile.open(it).families.values.firstOrNull() }
+                            }.getOrNull()?.takeIf { it.isNotBlank() } ?: destFile.nameWithoutExtension
+                        }
+                        if (importedFamily !in fonts) {
+                            fonts = fonts + importedFamily
+                        }
+                        font = importedFamily
+                        preferences.subtitleFont().set(importedFamily)
+                        MPVLib.setPropertyString("sub-fonts-dir", mpvFontsDir.absolutePath)
+                        MPVLib.setPropertyString("sub-font", importedFamily)
+                        context.toast("Loaded font: $importedFamily")
+                    } catch (e: Exception) {
+                        context.toast("Failed to import font: ${e.message}")
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
@@ -252,10 +322,31 @@ fun SubtitleSettingsTypographyCard(
                     onValueChangedEvent = {
                         font = it
                         preferences.subtitleFont().set(it)
+                        MPVLib.setPropertyString("sub-fonts-dir", mpvFontsDir.absolutePath)
                         MPVLib.setPropertyString("sub-font", it)
                     },
                     leadingIcon = fontsLoadingIndicator,
+                    modifier = Modifier.weight(1f),
                 )
+                IconButton(
+                    onClick = {
+                        fontPickerLauncher.launch(
+                            arrayOf(
+                                "font/ttf",
+                                "font/otf",
+                                "application/x-font-ttf",
+                                "application/x-font-opentype",
+                                "application/octet-stream",
+                                "*/*",
+                            ),
+                        )
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Import font file",
+                    )
+                }
             }
             SliderItem(
                 label = stringResource(AYMR.strings.player_sheets_sub_typography_font_size),

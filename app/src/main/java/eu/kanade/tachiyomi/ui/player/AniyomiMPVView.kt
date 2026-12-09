@@ -35,7 +35,9 @@ import `is`.xyz.mpv.KeyMapping
 import `is`.xyz.mpv.MPVLib
 import logcat.LogPriority
 import logcat.logcat
+import tachiyomi.domain.storage.service.StorageManager
 import uy.kohesive.injekt.injectLazy
+import java.io.File
 import kotlin.reflect.KProperty
 
 class AniyomiMPVView(context: Context, attributes: AttributeSet) : BaseMPVView(context, attributes) {
@@ -43,6 +45,7 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet) : BaseMPVView(c
     private val playerPreferences: PlayerPreferences by injectLazy()
     private val decoderPreferences: DecoderPreferences by injectLazy()
     private val subtitlePreferences: SubtitlePreferences by injectLazy()
+    private val storageManager: StorageManager by injectLazy()
     private val audioPreferences: AudioPreferences by injectLazy()
     private val advancedPreferences: AdvancedPlayerPreferences by injectLazy()
     private val networkPreferences: NetworkPreferences by injectLazy()
@@ -279,6 +282,22 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet) : BaseMPVView(c
             (subtitlePreferences.subtitlesSecondaryDelay().get() / 1000.0).toString(),
         )
 
+        val mpvFontsDir = File(context.filesDir, "mpv_fonts").apply { mkdirs() }
+        try {
+            storageManager.getFontsDirectory()?.listFiles()?.forEach { fontUniFile ->
+                val fileName = fontUniFile.name ?: return@forEach
+                val lower = fileName.lowercase()
+                if (lower.endsWith(".ttf") || lower.endsWith(".otf") || lower.endsWith(".ttc")) {
+                    val dest = File(mpvFontsDir, fileName)
+                    if (!dest.exists() || dest.length() != fontUniFile.length()) {
+                        fontUniFile.openInputStream().use { input ->
+                            dest.outputStream().use { output -> input.copyTo(output) }
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) {}
+        MPVLib.setOptionString("sub-fonts-dir", mpvFontsDir.absolutePath)
         MPVLib.setOptionString("sub-font", subtitlePreferences.subtitleFont().get())
         if (subtitlePreferences.overrideSubsASS().get()) {
             MPVLib.setOptionString("sub-ass-override", "force")

@@ -668,7 +668,12 @@ class ExoPlayerActivity : BaseActivity() {
             }
         }
 
-        // Build main video media item with network subtitles attached
+        // Attach local external sidecar subtitle files directly to MediaItem.SubtitleConfiguration
+        if (externalSubtitleConfigs.isNotEmpty()) {
+            allSubtitleConfigs.addAll(externalSubtitleConfigs)
+        }
+
+        // Build main video media item with all subtitles attached
         val mediaItem = MediaItem.Builder()
             .setUri(video.videoUrl)
             .setSubtitleConfigurations(allSubtitleConfigs)
@@ -676,18 +681,6 @@ class ExoPlayerActivity : BaseActivity() {
         val videoSource = mediaSourceFactory.createMediaSource(mediaItem)
 
         val extraSources = mutableListOf<MediaSource>(videoSource)
-
-        // Merge local external sidecar subtitle files via SingleSampleMediaSource for reliable loading
-        if (externalSubtitleConfigs.isNotEmpty()) {
-            val singleSampleFactory = SingleSampleMediaSource.Factory(dataSourceFactory)
-            for (extSubConfig in externalSubtitleConfigs) {
-                try {
-                    extraSources.add(singleSampleFactory.createMediaSource(extSubConfig, C.TIME_UNSET))
-                } catch (e: Throwable) {
-                    logcat(LogPriority.WARN, e) { "Failed to create external subtitle source for ${extSubConfig.uri}" }
-                }
-            }
-        }
 
         // Additional audio tracks if present
         if (video.audioTracks.isNotEmpty()) {
@@ -706,6 +699,38 @@ class ExoPlayerActivity : BaseActivity() {
         }
     }
 
+    private fun decodeSubtitleToUtf8(rawBytes: ByteArray): ByteArray {
+        if (rawBytes.size >= 3 &&
+            rawBytes[0] == 0xEF.toByte() &&
+            rawBytes[1] == 0xBB.toByte() &&
+            rawBytes[2] == 0xBF.toByte()
+        ) {
+            return rawBytes.copyOfRange(3, rawBytes.size)
+        }
+        if (rawBytes.size >= 2 &&
+            rawBytes[0] == 0xFF.toByte() &&
+            rawBytes[1] == 0xFE.toByte()
+        ) {
+            return String(rawBytes, 2, rawBytes.size - 2, Charsets.UTF_16LE).toByteArray(Charsets.UTF_8)
+        }
+        if (rawBytes.size >= 2 &&
+            rawBytes[0] == 0xFE.toByte() &&
+            rawBytes[1] == 0xFF.toByte()
+        ) {
+            return String(rawBytes, 2, rawBytes.size - 2, Charsets.UTF_16BE).toByteArray(Charsets.UTF_8)
+        }
+        val utf8Decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+        return try {
+            utf8Decoder.decode(java.nio.ByteBuffer.wrap(rawBytes)).toString().toByteArray(Charsets.UTF_8)
+        } catch (_: java.nio.charset.CharacterCodingException) {
+            val fallbackCharset = runCatching { java.nio.charset.Charset.forName("windows-1256") }
+                .getOrDefault(Charsets.ISO_8859_1)
+            String(rawBytes, fallbackCharset).toByteArray(Charsets.UTF_8)
+        }
+    }
+
     private fun addExternalSubtitle(uri: Uri) {
         try {
             var displayName = "External Subtitle"
@@ -717,46 +742,39 @@ class ExoPlayerActivity : BaseActivity() {
                 }
             }
 
-            // Copy subtitle stream to local cache directory (stripping UTF-8 BOM if present)
+            // Copy subtitle stream to local cache directory, converting legacy encodings (e.g. windows-1256/UTF-16) to UTF-8
             val subCacheDir = File(cacheDir, "subtitles").apply { mkdirs() }
-            val safeName = displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            val localSubFile = File(subCacheDir, "${System.currentTimeMillis()}_$safeName")
-            contentResolver.openInputStream(uri)?.use { input ->
-                val rawBytes = input.readBytes()
-                val hasBom = rawBytes.size >= 3 &&
-                    rawBytes[0] == 0xEF.toByte() &&
-                    rawBytes[1] == 0xBB.toByte() &&
-                    rawBytes[2] == 0xBF.toByte()
-                localSubFile.outputStream().use { output ->
-                    if (hasBom) {
-                        output.write(rawBytes, 3, rawBytes.size - 3)
-                    } else {
-                        output.write(rawBytes)
-                    }
-                }
-            }
+            val rawBytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("Unable to read subtitle file")
+            val utf8Bytes = decodeSubtitleToUtf8(rawBytes)
 
-            // Sniff format from filename or content
+            // Sniff format from filename or decoded content
             var mimeType = MimeTypes.APPLICATION_SUBRIP
+            var ext = "srt"
             val lowerName = displayName.lowercase()
             if (lowerName.endsWith(".vtt")) {
                 mimeType = MimeTypes.TEXT_VTT
+                ext = "vtt"
             } else if (lowerName.endsWith(".ass") || lowerName.endsWith(".ssa")) {
                 mimeType = MimeTypes.TEXT_SSA
+                ext = if (lowerName.endsWith(".ssa")) "ssa" else "ass"
             } else if (lowerName.endsWith(".srt")) {
                 mimeType = MimeTypes.APPLICATION_SUBRIP
-            } else if (localSubFile.exists() && localSubFile.length() > 0) {
-                try {
-                    val header = localSubFile.bufferedReader().use { reader ->
-                        (1..10).mapNotNull { reader.readLine() }.joinToString("\n")
-                    }
-                    if (header.contains("WEBVTT", ignoreCase = true)) {
-                        mimeType = MimeTypes.TEXT_VTT
-                    } else if (header.contains("[Script Info]", ignoreCase = true) || header.contains("[Events]", ignoreCase = true)) {
-                        mimeType = MimeTypes.TEXT_SSA
-                    }
-                } catch (_: Throwable) {}
+                ext = "srt"
+            } else if (utf8Bytes.isNotEmpty()) {
+                val header = String(utf8Bytes, 0, minOf(utf8Bytes.size, 1024), Charsets.UTF_8)
+                if (header.contains("WEBVTT", ignoreCase = true)) {
+                    mimeType = MimeTypes.TEXT_VTT
+                    ext = "vtt"
+                } else if (header.contains("[Script Info]", ignoreCase = true) || header.contains("[Events]", ignoreCase = true)) {
+                    mimeType = MimeTypes.TEXT_SSA
+                    ext = "ass"
+                }
             }
+
+            val baseSafeName = displayName.substringBeforeLast('.').replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val localSubFile = File(subCacheDir, "${System.currentTimeMillis()}_${baseSafeName}.$ext")
+            localSubFile.outputStream().use { it.write(utf8Bytes) }
 
             val targetUri = if (localSubFile.exists() && localSubFile.length() > 0) {
                 Uri.fromFile(localSubFile)
