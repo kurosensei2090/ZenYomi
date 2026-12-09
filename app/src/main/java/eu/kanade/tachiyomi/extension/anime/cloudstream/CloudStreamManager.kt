@@ -474,7 +474,14 @@ class CloudStreamManager(
             val remainingRepoUrls = current.map { normalizeRepoUrl(it.url).trimEnd('/') }.toSet()
             val pluginsToKeep = _availablePluginsFlow.value
                 .filter { normalizeRepoUrl(it.repoUrl).trimEnd('/') in remainingRepoUrls }
-                .flatMap { listOf(it.internalName, it.name, it.internalName.replace(Regex("[^a-zA-Z0-9._-]"), "_")) }
+                .flatMap {
+                    listOf(
+                        pluginStorageKey(it.repoUrl, it.internalName),
+                        it.internalName,
+                        it.name,
+                        it.internalName.replace(Regex("[^a-zA-Z0-9._-]"), "_"),
+                    )
+                }
                 .toSet()
 
             // Delete any installed plugin file that does NOT belong to any remaining repo
@@ -553,12 +560,24 @@ class CloudStreamManager(
 
                 val marked = pluginsList.distinctBy { "${it.repoUrl}_${it.internalName}" }.map { item ->
                     val safe = item.internalName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                    val isFilePresent = installedNames.contains(item.internalName) ||
-                        installedNames.contains(safe) ||
-                        installedNames.contains(item.name) ||
-                        installedNames.contains(item.name.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
+                    val storageKey = pluginStorageKey(item.repoUrl, item.internalName)
+                    val isScopedFilePresent = installedNames.contains(storageKey)
+                    val legacyKey = listOf(item.internalName, safe, item.name, item.name.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
+                        .firstOrNull { installedNames.contains(it) }
+                    val legacyRepo = legacyKey?.let { repoMap[it] }
+                    val legacyMatchesThisRepo = legacyKey != null && (
+                        legacyRepo == null ||
+                            legacyRepo.equals(item.repoUrl, ignoreCase = true) ||
+                            (item.repoUrl.isNotBlank() && (legacyRepo.contains(item.repoUrl) || item.repoUrl.contains(legacyRepo)))
+                        )
 
-                    if (!isFilePresent) {
+                    val activeKey = when {
+                        isScopedFilePresent -> storageKey
+                        legacyMatchesThisRepo -> legacyKey
+                        else -> null
+                    }
+
+                    if (activeKey == null) {
                         item.copy(
                             isInstalled = false,
                             installedVersion = null,
@@ -566,26 +585,18 @@ class CloudStreamManager(
                             hasUpdate = false,
                         )
                     } else {
-                        val installedRepo = repoMap[safe] ?: repoMap[item.internalName] ?: repoMap[item.name]
-                        val installedVer = versionMap[safe] ?: versionMap[item.internalName] ?: versionMap[item.name]
+                        val installedVer = versionMap[activeKey]
+                            ?: installedSources.find { it.storageKey == activeKey }?.pluginVersion
                             ?: installedSources.find {
                                 it.pluginName.equals(item.name, ignoreCase = true) ||
-                                    it.pluginName.equals(item.internalName, ignoreCase = true) ||
-                                    it.pluginName.equals(safe, ignoreCase = true)
+                                    it.pluginName.equals(item.internalName, ignoreCase = true)
                             }?.pluginVersion
 
-                        val matchesRepo = installedRepo != null && (
-                            installedRepo.equals(item.repoUrl, ignoreCase = true) ||
-                                (item.repoUrl.isNotBlank() && (installedRepo.contains(item.repoUrl) || item.repoUrl.contains(installedRepo)))
-                        )
-
                         val hasUpdate = installedVer != null && item.version > installedVer
-                        val isInstalledForThis = (matchesRepo || installedRepo == null) && !hasUpdate
-
                         item.copy(
-                            isInstalled = isInstalledForThis,
+                            isInstalled = !hasUpdate,
                             installedVersion = installedVer,
-                            installedRepoUrl = installedRepo,
+                            installedRepoUrl = item.repoUrl,
                             hasUpdate = hasUpdate,
                         )
                     }
@@ -767,10 +778,18 @@ class CloudStreamManager(
         }
     }
 
+    fun pluginStorageKey(repoUrl: String, internalName: String): String {
+        val safeName = internalName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val normRepo = normalizeRepoUrl(repoUrl).trimEnd('/').lowercase()
+        if (normRepo.isBlank()) return safeName
+        val repoHash = normRepo.hashCode().toUInt().toString(16)
+        return "${repoHash}_$safeName"
+    }
+
     suspend fun installPlugin(plugin: CloudStreamPluginItem): Boolean = withContext(Dispatchers.IO) {
         try {
-            val safeName = plugin.internalName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            val targetFile = File(pluginsFolder, "$safeName.cs3")
+            val storageKey = pluginStorageKey(plugin.repoUrl, plugin.internalName)
+            val targetFile = File(pluginsFolder, "$storageKey.cs3")
             if (targetFile.exists()) {
                 targetFile.setWritable(true)
                 targetFile.delete()
@@ -801,7 +820,7 @@ class CloudStreamManager(
             if (newSources.isEmpty()) {
                 targetFile.setWritable(true)
                 targetFile.delete()
-                val jar = File(context.codeCacheDir, "$safeName.jar")
+                val jar = File(context.codeCacheDir, "$storageKey.jar")
                 if (jar.exists()) {
                     jar.setWritable(true)
                     jar.delete()
@@ -809,50 +828,35 @@ class CloudStreamManager(
                 val errMsg = _lastErrorFlow.value ?: "No providers found in ${plugin.name}"
                 logcat(LogPriority.WARN) { errMsg }
                 _lastErrorFlow.value = errMsg
-                refreshRepositories()
                 return@withContext false
             }
 
-            associatePluginWithRepo(safeName, plugin.repoUrl)
-            if (safeName != plugin.internalName) {
-                associatePluginWithRepo(plugin.internalName, plugin.repoUrl)
-            }
-            associatePluginWithRepo(plugin.name, plugin.repoUrl)
-
-            recordPluginVersion(safeName, plugin.version)
-            recordPluginVersion(plugin.internalName, plugin.version)
-            recordPluginVersion(plugin.name, plugin.version)
-
+            associatePluginWithRepo(storageKey, plugin.repoUrl)
+            recordPluginVersion(storageKey, plugin.version)
             if (!plugin.iconUrl.isNullOrBlank()) {
-                recordPluginIcon(safeName, plugin.iconUrl)
-                recordPluginIcon(plugin.internalName, plugin.iconUrl)
-                recordPluginIcon(plugin.name, plugin.iconUrl)
+                recordPluginIcon(storageKey, plugin.iconUrl)
             }
 
             val current = _installedSourcesFlow.value.toMutableList()
-            current.removeAll {
-                it.pluginName == plugin.name ||
-                    it.pluginName == plugin.internalName ||
-                    it.pluginName == safeName
-            }
+            current.removeAll { it.storageKey == storageKey }
             current.addAll(newSources)
             _installedSourcesFlow.value = current.distinctBy { it.id }
 
             _availablePluginsFlow.value = _availablePluginsFlow.value.map { item ->
-                if (item.internalName == plugin.internalName || item.internalName == safeName || item.name == plugin.name) {
-                    val matchesRepo = item.repoUrl.equals(plugin.repoUrl, ignoreCase = true)
+                if (item.repoUrl.equals(plugin.repoUrl, ignoreCase = true) &&
+                    (item.internalName == plugin.internalName || item.name == plugin.name)
+                ) {
                     item.copy(
-                        isInstalled = matchesRepo,
+                        isInstalled = true,
                         installedVersion = plugin.version,
                         installedRepoUrl = plugin.repoUrl,
-                        hasUpdate = item.version > plugin.version,
+                        hasUpdate = false,
                     )
                 } else {
                     item
                 }
             }
 
-            refreshRepositories()
             return@withContext true
         } catch (e: Exception) {
             val errMsg = "Failed to install ${plugin.name}: ${e.message}"
@@ -862,41 +866,44 @@ class CloudStreamManager(
         }
     }
 
-    suspend fun uninstallPlugin(internalName: String) = withContext(Dispatchers.IO) {
+    suspend fun uninstallPlugin(internalName: String, repoUrl: String = "") = withContext(Dispatchers.IO) {
         val safeName = internalName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        val targetFile = File(pluginsFolder, "$safeName.cs3")
-        if (targetFile.exists()) {
-            targetFile.setWritable(true)
-            targetFile.delete()
+        val scopedKey = if (repoUrl.isNotBlank()) pluginStorageKey(repoUrl, internalName) else safeName
+        val candidateKeys = listOf(scopedKey, safeName, internalName).distinct()
+        candidateKeys.forEach { key ->
+            val file = File(pluginsFolder, "$key.cs3")
+            if (file.exists()) {
+                file.setWritable(true)
+                file.delete()
+            }
+            val jarFile = File(context.codeCacheDir, "$key.jar")
+            if (jarFile.exists()) {
+                jarFile.setWritable(true)
+                jarFile.delete()
+            }
+            removePluginRepoAssociation(key)
+            removePluginVersion(key)
         }
-        val rawFile = File(pluginsFolder, "$internalName.cs3")
-        if (rawFile.exists()) {
-            rawFile.setWritable(true)
-            rawFile.delete()
-        }
-        val jarFile = File(context.codeCacheDir, "$safeName.jar")
-        if (jarFile.exists()) {
-            jarFile.setWritable(true)
-            jarFile.delete()
-        }
-
-        removePluginRepoAssociation(internalName)
-        removePluginRepoAssociation(safeName)
-        removePluginVersion(internalName)
-        removePluginVersion(safeName)
 
         val currentSources = _installedSourcesFlow.value.toMutableList()
         currentSources.removeAll {
-            it.pluginName.equals(internalName, ignoreCase = true) ||
-                it.pluginName.equals(safeName, ignoreCase = true) ||
-                it.api.name.equals(internalName, ignoreCase = true)
+            it.storageKey in candidateKeys ||
+                (repoUrl.isBlank() && (
+                    it.pluginName.equals(internalName, ignoreCase = true) ||
+                        it.pluginName.equals(safeName, ignoreCase = true) ||
+                        it.api.name.equals(internalName, ignoreCase = true)
+                    ))
         }
         _installedSourcesFlow.value = currentSources
 
         _availablePluginsFlow.value = _availablePluginsFlow.value.map { item ->
-            if (item.internalName.equals(internalName, ignoreCase = true) ||
-                item.internalName.equals(safeName, ignoreCase = true) ||
-                item.name.equals(internalName, ignoreCase = true)
+            val matchesRepo = repoUrl.isBlank() || item.repoUrl.equals(repoUrl, ignoreCase = true)
+            if (matchesRepo && (
+                    item.internalName.equals(internalName, ignoreCase = true) ||
+                        item.internalName.equals(safeName, ignoreCase = true) ||
+                        item.name.equals(internalName, ignoreCase = true) ||
+                        pluginStorageKey(item.repoUrl, item.internalName) == internalName
+                    )
             ) {
                 item.copy(
                     isInstalled = false,
@@ -908,8 +915,6 @@ class CloudStreamManager(
                 item
             }
         }
-
-        refreshRepositories()
     }
 
     fun reloadInstalledPlugins() {
@@ -1046,15 +1051,10 @@ class CloudStreamManager(
             )
 
             recordPluginVersion(file.nameWithoutExtension, pluginVersion)
-            recordPluginVersion(pluginName, pluginVersion)
-            if (pluginClassName.isNotBlank()) {
-                recordPluginVersion(pluginClassName, pluginVersion)
-            }
 
             val manifestIcon = Regex(""""iconUrl"\s*:\s*"([^"]+)"""").find(manifestText.orEmpty())?.groupValues?.getOrNull(1)?.trim()
             if (!manifestIcon.isNullOrBlank()) {
                 recordPluginIcon(file.nameWithoutExtension, manifestIcon)
-                recordPluginIcon(pluginName, manifestIcon)
             }
 
             if (pluginClassName.isBlank()) {
@@ -1184,6 +1184,7 @@ class CloudStreamManager(
                     pluginName = pluginName,
                     pluginVersion = pluginVersion,
                     iconUrl = resolvedIcon,
+                    storageKey = file.nameWithoutExtension,
                 )
             }
 

@@ -110,7 +110,8 @@ fun Screen.csExtensionsTab(): TabContent {
 
             var searchQuery by remember { mutableStateOf("") }
             var selectedRepoUrl by remember { mutableStateOf<String?>(null) }
-            var installingInternalName by remember { mutableStateOf<String?>(null) }
+            var installingPluginKey by remember { mutableStateOf<String?>(null) }
+            var isUpdatingAll by remember { mutableStateOf(false) }
             var repoToEdit by remember { mutableStateOf<CloudStreamRepo?>(null) }
 
             val filteredPlugins = remember(plugins, searchQuery, selectedRepoUrl) {
@@ -123,7 +124,10 @@ fun Screen.csExtensionsTab(): TabContent {
                         plugin.internalName.contains(searchQuery, ignoreCase = true) ||
                         plugin.tvTypes.any { type -> type.contains(searchQuery, ignoreCase = true) }
                     matchesRepo && matchesSearch
-                }
+                }.sortedByDescending { it.hasUpdate }
+            }
+            val updatablePlugins = remember(filteredPlugins) {
+                filteredPlugins.filter { it.hasUpdate }
             }
 
             tachiyomi.presentation.core.components.material.PullRefresh(
@@ -293,8 +297,66 @@ fun Screen.csExtensionsTab(): TabContent {
                             }
                         }
                     } else {
+                        if (updatablePlugins.isNotEmpty()) {
+                            item(key = "update_all_banner") {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = "${updatablePlugins.size} update${if (updatablePlugins.size > 1) "s" else ""} available",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        )
+                                        Button(
+                                            enabled = !isUpdatingAll,
+                                            onClick = {
+                                                scope.launch {
+                                                    isUpdatingAll = true
+                                                    var updatedCount = 0
+                                                    try {
+                                                        for (target in updatablePlugins) {
+                                                            val key = "${target.repoUrl}_${target.internalName}"
+                                                            installingPluginKey = key
+                                                            if (manager.installPlugin(target)) {
+                                                                updatedCount++
+                                                            }
+                                                        }
+                                                    } finally {
+                                                        installingPluginKey = null
+                                                        isUpdatingAll = false
+                                                    }
+                                                    context.toast("Updated $updatedCount of ${updatablePlugins.size} providers")
+                                                }
+                                            },
+                                        ) {
+                                            if (isUpdatingAll) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(16.dp),
+                                                    strokeWidth = 2.dp,
+                                                )
+                                            } else {
+                                                Text("Update All (${updatablePlugins.size})")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         items(filteredPlugins, key = { "${it.repoUrl}_${it.internalName}" }) { plugin ->
-                            val isCurrentlyInstalling = installingInternalName == plugin.internalName
+                            val pluginKey = "${plugin.repoUrl}_${plugin.internalName}"
+                            val isCurrentlyInstalling = installingPluginKey == pluginKey
                             val repoName = remember(plugin.repoUrl, repos) {
                                 repos.find { it.url == plugin.repoUrl }?.cleanName
                                     ?: repos.find { plugin.repoUrl.isNotBlank() && (it.url.contains(plugin.repoUrl) || plugin.repoUrl.contains(it.url)) }?.cleanName
@@ -478,7 +540,7 @@ fun Screen.csExtensionsTab(): TabContent {
                                         Button(
                                             onClick = {
                                                 scope.launch {
-                                                    installingInternalName = plugin.internalName
+                                                    installingPluginKey = pluginKey
                                                     try {
                                                         val success = manager.installPlugin(plugin)
                                                         if (success) {
@@ -488,7 +550,7 @@ fun Screen.csExtensionsTab(): TabContent {
                                                             context.toast(err, Toast.LENGTH_LONG)
                                                         }
                                                     } finally {
-                                                        installingInternalName = null
+                                                        installingPluginKey = null
                                                     }
                                                 }
                                             },
@@ -511,7 +573,7 @@ fun Screen.csExtensionsTab(): TabContent {
                                         OutlinedButton(
                                             onClick = {
                                                 scope.launch {
-                                                    manager.uninstallPlugin(plugin.internalName)
+                                                    manager.uninstallPlugin(plugin.internalName, plugin.repoUrl)
                                                     context.toast("Uninstalled ${plugin.name}")
                                                 }
                                             },
@@ -525,7 +587,7 @@ fun Screen.csExtensionsTab(): TabContent {
                                         Button(
                                             onClick = {
                                                 scope.launch {
-                                                    installingInternalName = plugin.internalName
+                                                    installingPluginKey = pluginKey
                                                     try {
                                                         val success = manager.installPlugin(plugin)
                                                         if (success) {
@@ -535,7 +597,7 @@ fun Screen.csExtensionsTab(): TabContent {
                                                             context.toast(err, Toast.LENGTH_LONG)
                                                         }
                                                     } finally {
-                                                        installingInternalName = null
+                                                        installingPluginKey = null
                                                     }
                                                 }
                                             },

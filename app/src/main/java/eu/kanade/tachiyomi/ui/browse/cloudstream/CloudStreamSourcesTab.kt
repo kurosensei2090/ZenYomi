@@ -129,7 +129,10 @@ fun Screen.csSourcesTab(): TabContent {
             // Precompute plugin to repo mapping once in a single pass O(N)
             val pluginToRepoMap = remember(sources, repos) {
                 sources.associate { source ->
-                    source.pluginName to manager.getRepoForPlugin(source.pluginName)
+                    source.storageKey to (
+                        manager.getRepoForPlugin(source.storageKey)
+                            ?: manager.getRepoForPlugin(source.pluginName)
+                        )
                 }
             }
 
@@ -137,7 +140,7 @@ fun Screen.csSourcesTab(): TabContent {
             val activeReposWithCounts = remember(repos, sources, pluginToRepoMap) {
                 val counts = mutableMapOf<String, Int>()
                 sources.forEach { source ->
-                    val pRepo = pluginToRepoMap[source.pluginName]
+                    val pRepo = pluginToRepoMap[source.storageKey]
                     if (pRepo != null) {
                         counts[pRepo.url] = (counts[pRepo.url] ?: 0) + 1
                     }
@@ -165,7 +168,7 @@ fun Screen.csSourcesTab(): TabContent {
                 } else {
                     val normSelected = manager.normalizeRepoUrl(selectedRepoUrl).trimEnd('/')
                     sources.filter { source ->
-                        val repo = pluginToRepoMap[source.pluginName]
+                        val repo = pluginToRepoMap[source.storageKey]
                         val repoNorm = repo?.url?.let { manager.normalizeRepoUrl(it).trimEnd('/') }
                         repoNorm == normSelected || repo?.url == selectedRepoUrl
                     }
@@ -403,7 +406,7 @@ fun Screen.csSourcesTab(): TabContent {
                             }
 
                             item(key = "last_used_${lastUsedSource.id}") {
-                                val repo = pluginToRepoMap[lastUsedSource.pluginName]
+                                val repo = pluginToRepoMap[lastUsedSource.storageKey]
                                 CsSourceCard(
                                     source = lastUsedSource,
                                     isPinned = lastUsedSource.id.toString() in pinnedSourcesSet,
@@ -416,7 +419,7 @@ fun Screen.csSourcesTab(): TabContent {
                                     onTogglePin = { togglePin(lastUsedSource.id) },
                                     onDelete = {
                                         scope.launch {
-                                            manager.uninstallPlugin(lastUsedSource.pluginName)
+                                            manager.uninstallPlugin(lastUsedSource.storageKey)
                                             context.toast("Deleted ${lastUsedSource.name.removeSuffix(" [CS]").trim()}")
                                         }
                                     },
@@ -465,7 +468,7 @@ fun Screen.csSourcesTab(): TabContent {
 
                             if (isPinnedExpanded) {
                                 items(pinnedSources, key = { "pinned_${it.id}" }) { source ->
-                                    val repo = pluginToRepoMap[source.pluginName]
+                                    val repo = pluginToRepoMap[source.storageKey]
                                     CsSourceCard(
                                         source = source,
                                         isPinned = true,
@@ -478,7 +481,7 @@ fun Screen.csSourcesTab(): TabContent {
                                         onTogglePin = { togglePin(source.id) },
                                         onDelete = {
                                             scope.launch {
-                                                manager.uninstallPlugin(source.pluginName)
+                                                manager.uninstallPlugin(source.storageKey)
                                                 context.toast("Deleted ${source.name.removeSuffix(" [CS]").trim()}")
                                             }
                                         },
@@ -534,7 +537,7 @@ fun Screen.csSourcesTab(): TabContent {
 
                             if (isOtherExpanded) {
                                 items(otherSources, key = { "other_${it.id}" }) { source ->
-                            val repo = pluginToRepoMap[source.pluginName]
+                            val repo = pluginToRepoMap[source.storageKey]
                             CsSourceCard(
                                 source = source,
                                 isPinned = false,
@@ -578,6 +581,7 @@ private fun CsSourceCard(
     }
     val iconUrl = remember(source.id, source.iconUrl) {
         source.iconUrl
+            ?: manager.getPluginIconUrl(source.storageKey)
             ?: manager.getPluginIconUrl(source.pluginName)
             ?: manager.getPluginIconUrl(cleanName)
     }

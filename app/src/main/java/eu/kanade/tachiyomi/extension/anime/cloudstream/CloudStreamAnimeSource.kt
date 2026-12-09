@@ -53,9 +53,15 @@ class CloudStreamAnimeSource(
     val pluginName: String = runCatching { api.name }.getOrDefault("CS-Plugin"),
     val pluginVersion: Int = 1,
     var iconUrl: String? = null,
+    val storageKey: String = pluginName,
 ) : AnimeHttpSource() {
 
-    override val id: Long = abs(runCatching { api.name }.getOrDefault(pluginName).hashCode().toLong() xor 0x43534C00L)
+    override val id: Long = abs(
+        runCatching {
+            val base = api.name.ifBlank { pluginName }
+            if (storageKey != pluginName && storageKey.contains("_")) "${storageKey}_$base" else base
+        }.getOrDefault(storageKey).hashCode().toLong() xor 0x43534C00L,
+    )
     override val name: String = "${runCatching { api.name }.getOrDefault(pluginName)} [CS]"
     override val lang: String = runCatching { api.lang }.getOrDefault("en")
     override val baseUrl: String = (runCatching { api.mainUrl }.getOrDefault("https://localhost")).ifBlank { "https://localhost" }

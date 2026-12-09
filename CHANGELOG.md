@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.7] - 2026-11-28
 
-### 🌟 Overview of Release 1.0.7 (Builds 101 – 108)
-ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest HTTP streams with `Range` resume support (#67, #68), per-source preferred server and quality memory for watching, downloading, and server failover (#68, #72), restores standard `PackageInstaller`/`Legacy` extension installation, in-app self-updates, and Safe Browsing defaults without `PRIVATE` APK loading or Shizuku (Build 103), simplifies the Browse section into 3 main tabs (**Anime**, **Manga**, **CloudStream**) with segmented sub-options (Build 104), adds Appearance settings to toggle **Anime Home (Discover)** on/off and choose the default **Anime start page** (#69, Build 105), displays exact episode file sizes during download and after download (#71, Build 106), and removes hardcoded CloudStream Quick Presets repository links (Build 108).
+### 🌟 Overview of Release 1.0.7 (Builds 101 – 109)
+ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest HTTP streams with `Range` resume support (#67, #68), per-source preferred server and quality memory for watching, downloading, and server failover (#68, #72), restores standard `PackageInstaller`/`Legacy` extension installation, in-app self-updates, and Safe Browsing defaults without `PRIVATE` APK loading or Shizuku (Build 103), simplifies the Browse section into 3 main tabs (**Anime**, **Manga**, **CloudStream**) with segmented sub-options (Build 104), adds Appearance settings to toggle **Anime Home (Discover)** on/off and choose the default **Anime start page** (#69, Build 105), displays exact episode file sizes during download and after download (#71, Build 106), removes hardcoded CloudStream Quick Presets repository links (Build 108), and isolates CloudStream plugins per repository with **Update All** support (#73, Build 109).
 
 ### 🎨 Player, Downloader & UI Fixes
+- **Per-Repository CloudStream Plugin Isolation & Update All (Issue #73, Build 109)**:
+  - Scoped `.cs3` plugin storage, version/repo/icon tracking, and `CloudStreamAnimeSource` IDs by `(repoUrl, internalName)` (`CloudStreamManager`, `CloudStreamAnimeSource`, `CloudStreamSourcesTab`), so same-named plugins from different repositories can be installed, updated, and uninstalled independently without overwriting each other.
+  - Added an **Update All** banner/button in `CloudStreamExtensionsTab` sorted above the list, per-repo install spinners, and instant in-place state updates after install/update without re-fetching all repositories over the network.
 - **Remove CloudStream Quick Presets (Build 108)**:
   - Removed the hardcoded **Quick Presets** third-party repository buttons and example name from the Add CloudStream Repository dialog (`CloudStreamExtensionsTab`).
 - **Preferred Server + Quality Memory & Improved Failover (Issue #72, Build 107)**:
@@ -37,6 +40,7 @@ ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest H
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 109** | `d3fe603` | Scope CloudStream plugins per repository so same-named plugins stay separate, and add Update All + instant state updates (Issue #73) |
 | **Build 108** | `5842285` | Remove hardcoded Quick Presets third-party repository links from Add CloudStream Repository dialog |
 | **Build 107** | `79f92e0` | Remember preferred quality alongside preferred server per source and apply to downloads, episode options, manual switch, and failover (Issue #72) |
 | **Build 106** | `57d665d` | Display actual episode file size during download and after download in episode list (Issue #71) |
