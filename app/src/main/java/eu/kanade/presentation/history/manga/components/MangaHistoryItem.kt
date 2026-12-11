@@ -1,6 +1,7 @@
 package eu.kanade.presentation.history.manga.components
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -31,9 +32,11 @@ import tachiyomi.domain.history.manga.model.MangaHistoryWithRelations
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.selectedBackground
 
 private val HISTORY_ITEM_HEIGHT = 96.dp
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MangaHistoryItem(
     history: MangaHistoryWithRelations,
@@ -42,10 +45,16 @@ fun MangaHistoryItem(
     onClickDelete: () -> Unit,
     onClickFavorite: () -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    onLongClick: () -> Unit = {},
 ) {
     Row(
         modifier = modifier
-            .clickable(onClick = onClickResume)
+            .selectedBackground(selected)
+            .combinedClickable(
+                onClick = onClickResume,
+                onLongClick = onLongClick,
+            )
             .height(HISTORY_ITEM_HEIGHT)
             .padding(
                 horizontal = MaterialTheme.padding.medium,

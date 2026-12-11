@@ -89,6 +89,13 @@ fun Screen.animeHistoryTab(
                 onClickResume = screenModel::getNextEpisodeForAnime,
                 onDialogChange = screenModel::setDialog,
                 onClickFavorite = screenModel::addFavorite,
+                onToggleSelection = screenModel::toggleSelection,
+                onSelectAll = screenModel::selectAll,
+                onInvertSelection = screenModel::invertSelection,
+                onClearSelection = screenModel::clearSelection,
+                onDeleteSelected = {
+                    screenModel.setDialog(AnimeHistoryScreenModel.Dialog.DeleteSelected(state.selectedIds.size))
+                },
             )
 
             val onDismissRequest = { screenModel.setDialog(null) }
@@ -110,6 +117,14 @@ fun Screen.animeHistoryTab(
                     HistoryDeleteAllDialog(
                         onDismissRequest = onDismissRequest,
                         onDelete = screenModel::removeAllHistory,
+                    )
+                }
+                is AnimeHistoryScreenModel.Dialog.DeleteSelected -> {
+                    HistoryDeleteDialog(
+                        onDismissRequest = onDismissRequest,
+                        onDelete = screenModel::removeSelectedFromHistory,
+                        isManga = false,
+                        selectedCount = dialog.count,
                     )
                 }
                 is AnimeHistoryScreenModel.Dialog.DuplicateAnime -> {

@@ -121,6 +121,7 @@ class AnimeHistoryScreenModel(
     fun removeFromHistory(history: AnimeHistoryWithRelations) {
         screenModelScope.launchIO {
             removeHistory.await(history)
+            mutableState.update { it.copy(selectedIds = it.selectedIds - history.id) }
         }
     }
 
@@ -130,10 +131,71 @@ class AnimeHistoryScreenModel(
         }
     }
 
+    fun removeSelectedFromHistory(deleteAll: Boolean) {
+        val currentState = state.value
+        val selectedIds = currentState.selectedIds
+        if (selectedIds.isEmpty()) return
+
+        val selectedItems = currentState.list
+            ?.filterIsInstance<AnimeHistoryUiModel.Item>()
+            ?.map { it.item }
+            ?.filter { it.id in selectedIds }
+            .orEmpty()
+
+        screenModelScope.launchIO {
+            selectedItems.forEach { history ->
+                if (deleteAll) {
+                    removeHistory.await(history.animeId)
+                } else {
+                    removeHistory.await(history)
+                }
+            }
+            mutableState.update { it.copy(selectedIds = emptySet()) }
+        }
+    }
+
+    fun toggleSelection(historyId: Long) {
+        mutableState.update { current ->
+            val updated = if (historyId in current.selectedIds) {
+                current.selectedIds - historyId
+            } else {
+                current.selectedIds + historyId
+            }
+            current.copy(selectedIds = updated)
+        }
+    }
+
+    fun selectAll() {
+        mutableState.update { current ->
+            val allIds = current.list
+                ?.filterIsInstance<AnimeHistoryUiModel.Item>()
+                ?.map { it.item.id }
+                ?.toSet()
+                .orEmpty()
+            current.copy(selectedIds = allIds)
+        }
+    }
+
+    fun invertSelection() {
+        mutableState.update { current ->
+            val allIds = current.list
+                ?.filterIsInstance<AnimeHistoryUiModel.Item>()
+                ?.map { it.item.id }
+                ?.toSet()
+                .orEmpty()
+            current.copy(selectedIds = allIds - current.selectedIds)
+        }
+    }
+
+    fun clearSelection() {
+        mutableState.update { it.copy(selectedIds = emptySet()) }
+    }
+
     fun removeAllHistory() {
         screenModelScope.launchIO {
             val result = removeHistory.awaitAll()
             if (!result) return@launchIO
+            mutableState.update { it.copy(selectedIds = emptySet()) }
             _events.send(Event.HistoryCleared)
         }
     }
@@ -247,11 +309,13 @@ class AnimeHistoryScreenModel(
         val searchQuery: String? = null,
         val list: List<AnimeHistoryUiModel>? = null,
         val dialog: Dialog? = null,
+        val selectedIds: Set<Long> = emptySet(),
     )
 
     sealed interface Dialog {
         data object DeleteAll : Dialog
         data class Delete(val history: AnimeHistoryWithRelations) : Dialog
+        data class DeleteSelected(val count: Int) : Dialog
         data class DuplicateAnime(val anime: Anime, val duplicate: Anime) : Dialog
         data class ChangeCategory(
             val anime: Anime,

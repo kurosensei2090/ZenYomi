@@ -1,5 +1,6 @@
 package eu.kanade.presentation.history.anime
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
@@ -10,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import eu.kanade.presentation.components.relativeDateText
+import eu.kanade.presentation.history.HistorySelectionBar
 import eu.kanade.presentation.history.anime.components.AnimeHistoryItem
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.presentation.util.animateItemFastScroll
@@ -32,10 +34,29 @@ fun AnimeHistoryScreen(
     onClickResume: (animeId: Long, episodeId: Long) -> Unit,
     onClickFavorite: (animeId: Long) -> Unit,
     onDialogChange: (AnimeHistoryScreenModel.Dialog?) -> Unit,
+    onToggleSelection: (Long) -> Unit = {},
+    onSelectAll: () -> Unit = {},
+    onInvertSelection: () -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    onDeleteSelected: () -> Unit = {},
     searchQuery: String? = null,
 ) {
+    val hasSelection = state.selectedIds.isNotEmpty()
+    BackHandler(enabled = hasSelection, onBack = onClearSelection)
+
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        bottomBar = {
+            if (hasSelection) {
+                HistorySelectionBar(
+                    selectedCount = state.selectedIds.size,
+                    onClearSelection = onClearSelection,
+                    onSelectAll = onSelectAll,
+                    onInvertSelection = onInvertSelection,
+                    onDeleteSelected = onDeleteSelected,
+                )
+            }
+        },
     ) { contentPadding ->
         state.list.let {
             if (it == null) {
@@ -53,11 +74,13 @@ fun AnimeHistoryScreen(
             } else {
                 AnimeHistoryScreenContent(
                     history = it,
+                    selectedIds = state.selectedIds,
                     contentPadding = contentPadding,
                     onClickCover = { history -> onClickCover(history.animeId) },
                     onClickResume = { history -> onClickResume(history.animeId, history.episodeId) },
                     onClickDelete = { item -> onDialogChange(AnimeHistoryScreenModel.Dialog.Delete(item)) },
                     onClickFavorite = { history -> onClickFavorite(history.animeId) },
+                    onToggleSelection = onToggleSelection,
                 )
             }
         }
@@ -67,11 +90,13 @@ fun AnimeHistoryScreen(
 @Composable
 private fun AnimeHistoryScreenContent(
     history: List<AnimeHistoryUiModel>,
+    selectedIds: Set<Long>,
     contentPadding: PaddingValues,
     onClickCover: (AnimeHistoryWithRelations) -> Unit,
     onClickResume: (AnimeHistoryWithRelations) -> Unit,
     onClickDelete: (AnimeHistoryWithRelations) -> Unit,
     onClickFavorite: (AnimeHistoryWithRelations) -> Unit,
+    onToggleSelection: (Long) -> Unit,
 ) {
     FastScrollLazyColumn(
         contentPadding = contentPadding,
@@ -100,13 +125,24 @@ private fun AnimeHistoryScreenContent(
                 }
                 is AnimeHistoryUiModel.Item -> {
                     val value = item.item
+                    val inSelectionMode = selectedIds.isNotEmpty()
                     AnimeHistoryItem(
                         modifier = Modifier.animateItemFastScroll(),
                         history = value,
-                        onClickCover = { onClickCover(value) },
-                        onClickResume = { onClickResume(value) },
-                        onClickDelete = { onClickDelete(value) },
-                        onClickFavorite = { onClickFavorite(value) },
+                        selected = value.id in selectedIds,
+                        onLongClick = { onToggleSelection(value.id) },
+                        onClickCover = {
+                            if (inSelectionMode) onToggleSelection(value.id) else onClickCover(value)
+                        },
+                        onClickResume = {
+                            if (inSelectionMode) onToggleSelection(value.id) else onClickResume(value)
+                        },
+                        onClickDelete = {
+                            if (inSelectionMode) onToggleSelection(value.id) else onClickDelete(value)
+                        },
+                        onClickFavorite = {
+                            if (inSelectionMode) onToggleSelection(value.id) else onClickFavorite(value)
+                        },
                     )
                 }
             }

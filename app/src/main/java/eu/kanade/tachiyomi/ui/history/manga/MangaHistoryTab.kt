@@ -86,6 +86,13 @@ fun Screen.mangaHistoryTab(
                 onClickResume = screenModel::getNextChapterForManga,
                 onDialogChange = screenModel::setDialog,
                 onClickFavorite = screenModel::addFavorite,
+                onToggleSelection = screenModel::toggleSelection,
+                onSelectAll = screenModel::selectAll,
+                onInvertSelection = screenModel::invertSelection,
+                onClearSelection = screenModel::clearSelection,
+                onDeleteSelected = {
+                    screenModel.setDialog(MangaHistoryScreenModel.Dialog.DeleteSelected(state.selectedIds.size))
+                },
             )
 
             val onDismissRequest = { screenModel.setDialog(null) }
@@ -107,6 +114,14 @@ fun Screen.mangaHistoryTab(
                     HistoryDeleteAllDialog(
                         onDismissRequest = onDismissRequest,
                         onDelete = screenModel::removeAllHistory,
+                    )
+                }
+                is MangaHistoryScreenModel.Dialog.DeleteSelected -> {
+                    HistoryDeleteDialog(
+                        onDismissRequest = onDismissRequest,
+                        onDelete = screenModel::removeSelectedFromHistory,
+                        isManga = true,
+                        selectedCount = dialog.count,
                     )
                 }
                 is MangaHistoryScreenModel.Dialog.DuplicateManga -> {
