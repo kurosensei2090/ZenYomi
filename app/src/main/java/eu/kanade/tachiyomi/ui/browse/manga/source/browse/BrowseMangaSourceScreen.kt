@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -111,12 +112,15 @@ data class BrowseMangaSourceScreen(
         val uriHandler = LocalUriHandler.current
         val snackbarHostState = remember { SnackbarHostState() }
 
+        val context = LocalContext.current
         val onHelpClick = { uriHandler.openUri(LocalMangaSource.HELP_URL) }
         val onWebViewClick = f@{
             val source = screenModel.source as? HttpSource ?: return@f
+            val targetUrl = eu.kanade.tachiyomi.network.SourceDomainOverride
+                .rewriteUrl(context, source.baseUrl)
             navigator.push(
                 WebViewScreen(
-                    url = source.baseUrl,
+                    url = targetUrl,
                     initialTitle = source.name,
                     sourceId = source.id,
                 ),
@@ -124,7 +128,8 @@ data class BrowseMangaSourceScreen(
         }
 
         LaunchedEffect(screenModel.source) {
-            assistUrl = (screenModel.source as? HttpSource)?.baseUrl
+            val rawUrl = (screenModel.source as? HttpSource)?.baseUrl
+            assistUrl = rawUrl?.let { eu.kanade.tachiyomi.network.SourceDomainOverride.rewriteUrl(context, it) }
         }
 
         var topBarHeight by remember { mutableIntStateOf(0) }

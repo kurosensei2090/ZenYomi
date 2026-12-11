@@ -1179,13 +1179,17 @@ class CloudStreamManager(
                 val resolvedIcon = getPluginIconUrl(file.nameWithoutExtension)
                     ?: getPluginIconUrl(pluginName)
                     ?: getPluginIconUrl(apiName)
-                return CloudStreamAnimeSource(
+                val source = CloudStreamAnimeSource(
                     api = api,
                     pluginName = pluginName,
                     pluginVersion = pluginVersion,
                     iconUrl = resolvedIcon,
                     storageKey = file.nameWithoutExtension,
                 )
+                eu.kanade.tachiyomi.network.SourceDomainOverride
+                    .getOverrideUrl(context, source.id)
+                    ?.let { source.updateMainUrl(it) }
+                return source
             }
 
             try {

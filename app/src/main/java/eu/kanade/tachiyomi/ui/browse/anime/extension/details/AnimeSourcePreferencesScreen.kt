@@ -36,8 +36,12 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.animesource.sourcePreferences
 import eu.kanade.tachiyomi.data.preference.SharedPreferencesDataStore
+import eu.kanade.tachiyomi.extension.anime.cloudstream.CloudStreamAnimeSource
+import eu.kanade.tachiyomi.network.SourceDomainOverride
+import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.widget.TachiyomiTextInputEditText.Companion.setIncognito
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -135,6 +139,49 @@ class SourcePreferencesFragment : PreferenceFragmentCompat() {
         val sourceId = requireArguments().getLong(SOURCE_ID)
         val source = Injekt.get<AnimeSourceManager>().getOrStub(sourceId)
         val sourceScreen = preferenceManager.createPreferenceScreen(requireContext())
+
+        if (source is AnimeHttpSource) {
+            val defaultUrl = (source as? CloudStreamAnimeSource)?.originalMainUrl ?: source.baseUrl
+            val currentOverride = SourceDomainOverride.getOverrideUrl(requireContext(), sourceId)
+            val domainPref = EditTextPreference(requireContext()).apply {
+                key = "zenyomi_domain_override_$sourceId"
+                isPersistent = false
+                isIconSpaceReserved = false
+                isSingleLineTitle = false
+                title = "Website Domain / URL"
+                dialogTitle = "Change Website Domain / URL"
+                dialogMessage = "Default: $defaultUrl\nLeave empty to reset to default."
+                text = currentOverride ?: defaultUrl
+                summary = if (currentOverride != null) {
+                    "$currentOverride (Default: $defaultUrl)"
+                } else {
+                    "$defaultUrl (Tap to change domain)"
+                }
+                setOnBindEditTextListener { editText ->
+                    editText.setIncognito(lifecycleScope)
+                    editText.hint = defaultUrl
+                }
+                setOnPreferenceChangeListener { _, newValue ->
+                    val raw = (newValue as? String).orEmpty()
+                    SourceDomainOverride.setOverrideUrl(requireContext(), sourceId, defaultUrl, raw)
+                    val updated = SourceDomainOverride.getOverrideUrl(requireContext(), sourceId)
+                    text = updated ?: defaultUrl
+                    summary = if (updated != null) {
+                        "$updated (Default: $defaultUrl)"
+                    } else {
+                        "$defaultUrl (Default)"
+                    }
+                    if (source is CloudStreamAnimeSource) {
+                        source.updateMainUrl(updated ?: defaultUrl)
+                    }
+                    requireContext().toast(
+                        if (updated != null) "Domain updated to $updated" else "Domain reset to $defaultUrl",
+                    )
+                    true
+                }
+            }
+            sourceScreen.addPreference(domainPref)
+        }
 
         if (source is ConfigurableAnimeSource) {
             val dataStore = SharedPreferencesDataStore(source.sourcePreferences())

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.network
 
 import android.content.Context
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
+import eu.kanade.tachiyomi.network.interceptor.DomainOverrideInterceptor
 import eu.kanade.tachiyomi.network.interceptor.SpecificHostSecurityInterceptor
 import eu.kanade.tachiyomi.network.interceptor.TransientErrorRetryInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
@@ -35,6 +36,7 @@ class NetworkHelper(
             .addInterceptor(TransientErrorRetryInterceptor())
             .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
             .addInterceptor(SpecificHostSecurityInterceptor())
+            .addInterceptor(DomainOverrideInterceptor(context))
 
         if (preferences.verboseLogging().get()) {
             val httpLoggingInterceptor = HttpLoggingInterceptor().apply {

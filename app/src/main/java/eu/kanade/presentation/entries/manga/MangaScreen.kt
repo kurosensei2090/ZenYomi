@@ -143,7 +143,7 @@ fun MangaScreen(
     val navigator = LocalNavigator.currentOrThrow
     val onSettingsClicked: (() -> Unit)? = {
         navigator.push(MangaSourcePreferencesScreen(state.source.id))
-    }.takeIf { state.source is ConfigurableSource }
+    }.takeIf { state.source is ConfigurableSource || state.source is eu.kanade.tachiyomi.source.online.HttpSource }
 
     if (!isTabletUi) {
         MangaScreenSmallImpl(

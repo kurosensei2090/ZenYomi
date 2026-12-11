@@ -184,7 +184,7 @@ fun AnimeScreen(
     val navigator = LocalNavigator.currentOrThrow
     val onSettingsClicked: (() -> Unit)? = {
         navigator.push(AnimeSourcePreferencesScreen(state.source.id))
-    }.takeIf { state.source is ConfigurableAnimeSource }
+    }.takeIf { state.source is ConfigurableAnimeSource || state.source is eu.kanade.tachiyomi.animesource.online.AnimeHttpSource }
 
     if (!isTabletUi) {
         AnimeScreenSmallImpl(

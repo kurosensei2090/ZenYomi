@@ -18,6 +18,7 @@ import eu.kanade.presentation.components.RadioMenuItem
 import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.MangaSource
+import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.i18n.MR
@@ -41,7 +42,7 @@ fun BrowseMangaSourceToolbar(
     // Avoid capturing unstable source in actions lambda
     val title = source?.name
     val isLocalSource = source is LocalMangaSource
-    val isConfigurableSource = source is ConfigurableSource
+    val isConfigurableSource = source is ConfigurableSource || source is HttpSource
 
     var selectingDisplayMode by remember { mutableStateOf(false) }
 

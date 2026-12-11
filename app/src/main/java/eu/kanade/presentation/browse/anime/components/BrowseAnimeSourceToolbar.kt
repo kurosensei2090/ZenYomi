@@ -18,6 +18,7 @@ import eu.kanade.presentation.components.RadioMenuItem
 import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.i18n.MR
@@ -41,7 +42,7 @@ fun BrowseAnimeSourceToolbar(
     // Avoid capturing unstable source in actions lambda
     val title = source?.name
     val isLocalSource = source is LocalAnimeSource
-    val isConfigurableSource = source is ConfigurableAnimeSource
+    val isConfigurableSource = source is ConfigurableAnimeSource || source is AnimeHttpSource
 
     var selectingDisplayMode by remember { mutableStateOf(false) }
 

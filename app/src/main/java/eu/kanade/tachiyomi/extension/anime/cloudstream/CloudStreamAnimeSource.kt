@@ -25,6 +25,8 @@ import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.network.SourceDomainOverride
+import eu.kanade.tachiyomi.network.interceptor.DomainOverrideInterceptor
 import logcat.LogPriority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,12 +66,25 @@ class CloudStreamAnimeSource(
     )
     override val name: String = "${runCatching { api.name }.getOrDefault(pluginName)} [CS]"
     override val lang: String = runCatching { api.lang }.getOrDefault("en")
-    override val baseUrl: String = (runCatching { api.mainUrl }.getOrDefault("https://localhost")).ifBlank { "https://localhost" }
+    val originalMainUrl: String = (runCatching { api.mainUrl }.getOrDefault("https://localhost")).ifBlank { "https://localhost" }
+    override val baseUrl: String
+        get() = runCatching { api.mainUrl }.getOrDefault(originalMainUrl).ifBlank { originalMainUrl }
     override val supportsLatest: Boolean = runCatching { api.hasMainPage }.getOrDefault(false)
+
+    fun updateMainUrl(newUrl: String) {
+        val target = SourceDomainOverride.normalizeBaseUrl(newUrl).ifBlank { originalMainUrl }
+        runCatching { api.mainUrl = target }
+    }
 
     override val client: OkHttpClient by lazy {
         try {
-            api.app.baseClient
+            val base = api.app.baseClient
+            val appCtx = com.lagradost.cloudstream3.AcraApplication.context
+            if (appCtx != null && base.interceptors.none { it is DomainOverrideInterceptor }) {
+                base.newBuilder().addInterceptor(DomainOverrideInterceptor(appCtx)).build()
+            } else {
+                base
+            }
         } catch (_: Throwable) {
             network.client
         }
