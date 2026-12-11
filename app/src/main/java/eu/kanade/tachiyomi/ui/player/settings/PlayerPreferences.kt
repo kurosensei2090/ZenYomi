@@ -91,4 +91,6 @@ class PlayerPreferences(
     // Old
 
     fun autoplayEnabled() = preferenceStore.getBoolean("pref_auto_play_enabled", false)
+
+    fun autoServerSwitch() = preferenceStore.getBoolean("pref_auto_server_switch", false)
 }

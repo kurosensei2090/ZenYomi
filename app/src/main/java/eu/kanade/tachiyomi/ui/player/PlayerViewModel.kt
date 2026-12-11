@@ -1682,6 +1682,16 @@ class PlayerViewModel @JvmOverloads constructor(
                     }
                 }
 
+                if (!playerPreferences.autoServerSwitch().get()) {
+                    withUIContext {
+                        activity.toast("Server error: $errorMessage. Please select another server.")
+                    }
+                    updateIsLoadingEpisode(false)
+                    isLoading.update { false }
+                    _pausedState.update { false }
+                    return@launchIO
+                }
+
                 val next = findNextAvailableVideo(curHosterIdx, curVideoIdx)
                 if (next != null) {
                     val (nextHosterIdx, nextVideoIdx) = next
@@ -1693,7 +1703,7 @@ class PlayerViewModel @JvmOverloads constructor(
                             activity.toast("Server error. Switching to ${nextHoster.name} (${nextVideo.videoTitle})...")
                         }
                         _pausedState.update { false }
-                        val success = loadVideo(currentSource.value, nextVideo, nextHosterIdx, nextVideoIdx, autoFailover = true)
+                        val success = loadVideo(currentSource.value, nextVideo, nextHosterIdx, nextVideoIdx, autoFailover = true, failoverDepth = 1)
                         if (!success) {
                             updateIsLoadingEpisode(false)
                             isLoading.update { false }
@@ -1720,15 +1730,30 @@ class PlayerViewModel @JvmOverloads constructor(
         }
     }
 
+    private var loadWatchdogJob: kotlinx.coroutines.Job? = null
+
     private suspend fun loadVideo(
         source: AnimeSource?,
         video: Video,
         hosterIndex: Int,
         videoIndex: Int,
         autoFailover: Boolean = true,
+        failoverDepth: Int = 0,
     ): Boolean {
         val selectedHosterState = (_hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready) ?: return false
         updateIsLoadingEpisode(true)
+        loadWatchdogJob?.cancel()
+        loadWatchdogJob = viewModelScope.launchIO {
+            delay(20_000L)
+            if (isLoadingEpisode.value == true || isLoading.value) {
+                updateIsLoadingEpisode(false)
+                isLoading.update { false }
+                _pausedState.update { false }
+                withUIContext {
+                    activity.toast("Server timed out. Please try another server.")
+                }
+            }
+        }
 
         val oldSelectedIndex = _selectedHosterVideoIndex.value
         _selectedHosterVideoIndex.update { _ -> Pair(hosterIndex, videoIndex) }
@@ -1751,12 +1776,13 @@ class PlayerViewModel @JvmOverloads constructor(
         }
 
         if (resolvedVideo == null || resolvedVideo.videoUrl.isEmpty()) {
+            loadWatchdogJob?.cancel()
             _hosterState.updateAt(
                 hosterIndex,
                 selectedHosterState.getChangedAt(videoIndex, video, Video.State.ERROR),
             )
 
-            if (autoFailover) {
+            if (autoFailover && playerPreferences.autoServerSwitch().get() && failoverDepth < 3) {
                 val next = findNextAvailableVideo(excludeHosterIdx = hosterIndex, excludeVideoIdx = videoIndex)
                 if (next != null) {
                     val (nextHosterIdx, nextVideoIdx) = next
@@ -1767,14 +1793,16 @@ class PlayerViewModel @JvmOverloads constructor(
                             activity.toast("Server down. Switching to ${nextHoster.name} (${nextVideo.videoTitle})...")
                         }
                         _pausedState.update { false }
-                        return loadVideo(source, nextVideo, nextHosterIdx, nextVideoIdx, autoFailover = true)
+                        return loadVideo(source, nextVideo, nextHosterIdx, nextVideoIdx, autoFailover = true, failoverDepth = failoverDepth + 1)
                     }
                 }
             }
 
-            if (currentVideo.value == null) {
+            if (currentVideo.value == null && playerPreferences.autoServerSwitch().get() && failoverDepth < 3) {
                 val (newHosterIdx, newVideoIdx) = HosterLoader.selectBestVideo(hosterState.value)
                 if (newHosterIdx == -1) {
+                    updateIsLoadingEpisode(false)
+                    isLoading.update { false }
                     if (_hosterState.value.any { it is HosterState.Loading }) {
                         _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
                         return false
@@ -1785,9 +1813,12 @@ class PlayerViewModel @JvmOverloads constructor(
 
                 val newVideo = (hosterState.value[newHosterIdx] as HosterState.Ready).videoList[newVideoIdx]
 
-                return loadVideo(source, newVideo, newHosterIdx, newVideoIdx, autoFailover = true)
+                return loadVideo(source, newVideo, newHosterIdx, newVideoIdx, autoFailover = true, failoverDepth = failoverDepth + 1)
             } else {
                 _selectedHosterVideoIndex.update { _ -> oldSelectedIndex }
+                updateIsLoadingEpisode(false)
+                isLoading.update { false }
+                _pausedState.update { false }
                 withUIContext {
                     activity.toast("Server unavailable: ${video.videoTitle}")
                 }

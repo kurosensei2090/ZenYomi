@@ -136,6 +136,7 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
     private fun getHosterGroup(playerPreferences: PlayerPreferences): Preference.PreferenceGroup {
         val showFailure = playerPreferences.showFailedHosters()
         val showEmpty = playerPreferences.showEmptyHosters()
+        val autoServerSwitch = playerPreferences.autoServerSwitch()
 
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_hosters),
@@ -147,6 +148,11 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = showEmpty,
                     title = stringResource(AYMR.strings.pref_hosters_show_empty),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = autoServerSwitch,
+                    title = "Auto server switching",
+                    subtitle = "Automatically switch to another server when playback fails",
                 ),
             ),
         )

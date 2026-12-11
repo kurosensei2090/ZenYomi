@@ -994,9 +994,11 @@ class ExoPlayerActivity : BaseActivity() {
                                 return
                             }
                             val remaining = hostersListState.value.filter { it.hosterName !in failedHosterNames && it.hosterName != selectedHosterNameState.value }
-                            if (remaining.isNotEmpty()) {
+                            if (playerPreferences.autoServerSwitch().get() && remaining.isNotEmpty()) {
                                 switchToNextServer(reason = error.errorCodeName)
                             } else {
+                                isBufferingState.value = false
+                                loadingStatusTextState.value = ""
                                 val isCodecOrFormatError = error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
                                     error.errorCode == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
                                     error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
@@ -1012,8 +1014,7 @@ class ExoPlayerActivity : BaseActivity() {
                                     finish()
                                     return
                                 }
-                                toast("Playback error: ${error.message}")
-                                isBufferingState.value = false
+                                toast("Playback error: ${error.message ?: error.errorCodeName}")
                             }
                         }
                     },

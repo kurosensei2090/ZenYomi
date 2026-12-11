@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.7] - 2026-11-28
 
-### 🌟 Overview of Release 1.0.7 (Builds 101 – 111)
-ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest HTTP streams with `Range` resume support (#67, #68), per-source preferred server and quality memory for watching, downloading, and server failover (#68, #72), restores standard `PackageInstaller`/`Legacy` extension installation, in-app self-updates, and Safe Browsing defaults without `PRIVATE` APK loading or Shizuku (Build 103), simplifies the Browse section into 3 main tabs (**Anime**, **Manga**, **CloudStream**) with segmented sub-options (Build 104), adds Appearance settings to toggle **Anime Home (Discover)** on/off and choose the default **Anime start page** (#69, Build 105), displays exact episode file sizes during download and after download (#71, Build 106), removes hardcoded CloudStream Quick Presets repository links (Build 108), isolates CloudStream plugins per repository with **Update All** support (#73, Build 109), fixes ExoPlayer external subtitle encoding/loading + adds MPV custom font file import (#74, Build 110), and adds a functional **Website Domain / URL Override** in every HTTP/CloudStream source's Settings (#75, Build 111).
+### 🌟 Overview of Release 1.0.7 (Builds 101 – 112)
+ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest HTTP streams with `Range` resume support (#67, #68), per-source preferred server and quality memory for watching, downloading, and server failover (#68, #72), restores standard `PackageInstaller`/`Legacy` extension installation, in-app self-updates, and Safe Browsing defaults without `PRIVATE` APK loading or Shizuku (Build 103), simplifies the Browse section into 3 main tabs (**Anime**, **Manga**, **CloudStream**) with segmented sub-options (Build 104), adds Appearance settings to toggle **Anime Home (Discover)** on/off and choose the default **Anime start page** (#69, Build 105), displays exact episode file sizes during download and after download (#71, Build 106), removes hardcoded CloudStream Quick Presets repository links (Build 108), isolates CloudStream plugins per repository with **Update All** support (#73, Build 109), fixes ExoPlayer external subtitle encoding/loading + adds MPV custom font file import (#74, Build 110), adds a functional **Website Domain / URL Override** in source Settings (#75, Build 111), and adds an **Auto server switching** toggle (off by default) + timeout/freeze guards for server switching (#76, Build 112).
 
 ### 🎨 Player, Downloader & UI Fixes
+- **Auto Server Switching Toggle & Freeze/Spinner Fix (Issue #76, Build 112)**:
+  - Added **Auto server switching** toggle (`PlayerPreferences.autoServerSwitch()`, off by default) in *Settings → Player → Internal player* so users can choose whether failed servers auto-switch or prompt manual selection.
+  - Added a 20-second load watchdog, failover hop cap, and guaranteed spinner/pause cleanup in `PlayerViewModel` and `ExoPlayerActivity` so server switching no longer freezes or spins endlessly.
 - **Functional Website Domain / URL Override per Source (Issue #75, Build 111)**:
   - Added `SourceDomainOverride` and `DomainOverrideInterceptor` (`NetworkHelper`, `CloudStreamAnimeSource`) to transparently rewrite outgoing HTTP requests, `Referer`/`Origin` headers, `CloudStreamAnimeSource.mainUrl`, and WebView URLs from a source's original domain to a user-configured domain.
   - Added a **Website Domain / URL** setting to `AnimeSourcePreferencesScreen` and `MangaSourcePreferencesScreen` and enabled **Settings** in the source browse toolbar and details screens for all `AnimeHttpSource`, `HttpSource`, and CloudStream sources.
@@ -46,6 +49,7 @@ ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest H
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 112** | `4b8ff96` | Add Auto server switching toggle (off by default) and fix server-switch freeze/infinite spinner (Issue #76) |
 | **Build 111** | `57f8bac` | Add functional Website Domain / URL Override in source settings for Anime, Manga, and CloudStream sources (Issue #75) |
 | **Build 110** | `980ecd8` | Fix ExoPlayer external subtitle encoding/loading and add MPV custom font file import support (Issue #74) |
 | **Build 109** | `d3fe603` | Scope CloudStream plugins per repository so same-named plugins stay separate, and add Update All + instant state updates (Issue #73) |
