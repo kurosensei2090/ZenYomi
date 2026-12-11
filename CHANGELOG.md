@@ -52,6 +52,7 @@ ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest H
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 113** | `07728fc` | Add long-press multi-selection and bulk deletion to Anime and Manga History (Issue #77) |
 | **Build 112** | `4b8ff96` | Add Auto server switching toggle (off by default) and fix server-switch freeze/infinite spinner (Issue #76) |
 | **Build 111** | `57f8bac` | Add functional Website Domain / URL Override in source settings for Anime, Manga, and CloudStream sources (Issue #75) |
 | **Build 110** | `980ecd8` | Fix ExoPlayer external subtitle encoding/loading and add MPV custom font file import support (Issue #74) |
