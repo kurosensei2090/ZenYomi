@@ -22,6 +22,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import dev.vivvvek.seeker.Segment
+import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.ui.player.ArtType
 import eu.kanade.tachiyomi.ui.player.Decoder
 import eu.kanade.tachiyomi.ui.player.Panels
@@ -50,6 +51,12 @@ fun PlayerSheets(
     selectedSubtitles: ImmutableList<Int>,
     onAddSubtitle: (Uri) -> Unit,
     onSelectSubtitle: (Int) -> Unit,
+    sourceSubtitleTracks: List<Track> = emptyList(),
+    initialTranslateLang: String = "en",
+    isTranslatingSubtitles: Boolean = false,
+    translationProgress: Pair<Int, Int> = 0 to 0,
+    onTranslateSubtitleFile: (Uri, String) -> Unit = { _, _ -> },
+    onTranslateSourceSubtitle: (Track, String) -> Unit = { _, _ -> },
 
     // audio sheet
     audioTracks: ImmutableList<VideoTrack>,
@@ -119,6 +126,12 @@ fun PlayerSheets(
                 onOpenSubtitleSettings = { onOpenPanel(Panels.SubtitleSettings) },
                 onOpenSubtitleDelay = { onOpenPanel(Panels.SubtitleDelay) },
                 onDismissRequest = onDismissRequest,
+                sourceTracks = sourceSubtitleTracks,
+                initialTranslateLang = initialTranslateLang,
+                isTranslating = isTranslatingSubtitles,
+                translationProgress = translationProgress,
+                onTranslateSubtitleFile = onTranslateSubtitleFile,
+                onTranslateSourceSubtitle = onTranslateSourceSubtitle,
             )
         }
 

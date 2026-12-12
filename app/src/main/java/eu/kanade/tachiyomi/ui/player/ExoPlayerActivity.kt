@@ -19,8 +19,10 @@ import android.view.WindowManager
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadJob
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.ui.player.controls.components.PlayerLoadingStatusBadge
+import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.SubtitleTranslateDialog
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
+import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
 import androidx.media3.exoplayer.DefaultLoadControl
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -77,6 +79,7 @@ import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -139,6 +142,7 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.extension.anime.cloudstream.CloudStreamAnimeSource
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -256,12 +260,23 @@ class ExoPlayerActivity : BaseActivity() {
     private var pipReceiver: BroadcastReceiver? = null
     private var isPipClosing = false
     private var playerSessionId: Long = 0L
+    private var isTranslatingSubtitlesState = mutableStateOf(false)
+    private var translationProgressState = mutableStateOf(0 to 0)
+    private var pendingTranslateLang: String = "en"
 
     private val subtitlePickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri != null) {
             addExternalSubtitle(uri)
+        }
+    }
+
+    private val translateSubtitlePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            translateExternalSubtitle(uri, pendingTranslateLang)
         }
     }
 
@@ -813,6 +828,55 @@ class ExoPlayerActivity : BaseActivity() {
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to load external subtitle: ${e.message}" }
             toast("Failed to load subtitle: ${e.message}")
+        }
+    }
+
+    private fun translateExternalSubtitle(uri: Uri, targetLang: String) {
+        if (isTranslatingSubtitlesState.value) return
+        Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().set(targetLang)
+        lifecycleScope.launch {
+            isTranslatingSubtitlesState.value = true
+            translationProgressState.value = 0 to 0
+            try {
+                val result = SubtitleTranslator.translateFromUri(
+                    context = this@ExoPlayerActivity,
+                    client = Injekt.get<NetworkHelper>().client,
+                    uri = uri,
+                    targetLang = targetLang,
+                    onProgress = { done, total -> translationProgressState.value = done to total },
+                )
+                addExternalSubtitle(Uri.fromFile(result.file))
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to translate external subtitle" }
+                toast("Translation failed: ${e.message}")
+            } finally {
+                isTranslatingSubtitlesState.value = false
+            }
+        }
+    }
+
+    private fun translateSourceSubtitle(track: Track, targetLang: String) {
+        if (isTranslatingSubtitlesState.value) return
+        Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().set(targetLang)
+        lifecycleScope.launch {
+            isTranslatingSubtitlesState.value = true
+            translationProgressState.value = 0 to 0
+            try {
+                val result = SubtitleTranslator.translateFromUrl(
+                    context = this@ExoPlayerActivity,
+                    client = Injekt.get<NetworkHelper>().client,
+                    url = track.url,
+                    label = track.lang,
+                    targetLang = targetLang,
+                    onProgress = { done, total -> translationProgressState.value = done to total },
+                )
+                addExternalSubtitle(Uri.fromFile(result.file))
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to translate source subtitle" }
+                toast("Translation failed: ${e.message}")
+            } finally {
+                isTranslatingSubtitlesState.value = false
+            }
         }
     }
 
@@ -1378,6 +1442,8 @@ class ExoPlayerActivity : BaseActivity() {
         var showQualityDialog by remember { mutableStateOf(false) }
         var showSpeedDialog by remember { mutableStateOf(false) }
         var showTracksDialog by remember { mutableStateOf(false) }
+        var showTranslateFileDialog by remember { mutableStateOf(false) }
+        var showTranslateSourceDialog by remember { mutableStateOf(false) }
 
         var is2xSpeedActive by remember { mutableStateOf(false) }
         var brightnessOverlay by remember { mutableStateOf<Float?>(null) }
@@ -2421,6 +2487,53 @@ class ExoPlayerActivity : BaseActivity() {
             }
 
             // DIALOG: Audio & Subtitles
+            val isTranslatingSubtitles by isTranslatingSubtitlesState
+            val translationProgress by translationProgressState
+            val initialTranslateLang = remember(showTranslateFileDialog, showTranslateSourceDialog) {
+                Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().get()
+            }
+
+            if (showTranslateFileDialog || (isTranslatingSubtitles && !showTranslateSourceDialog)) {
+                SubtitleTranslateDialog(
+                    initialTargetLang = initialTranslateLang,
+                    isTranslating = isTranslatingSubtitles,
+                    progressDone = translationProgress.first,
+                    progressTotal = translationProgress.second,
+                    onConfirmFilePick = { lang ->
+                        pendingTranslateLang = lang
+                        showTranslateFileDialog = false
+                        try {
+                            translateSubtitlePickerLauncher.launch(
+                                arrayOf(
+                                    "text/*",
+                                    "application/x-subrip",
+                                    "application/octet-stream",
+                                    "*/*",
+                                ),
+                            )
+                        } catch (_: Exception) {
+                            translateSubtitlePickerLauncher.launch(arrayOf("*/*"))
+                        }
+                    },
+                    onDismissRequest = { showTranslateFileDialog = false },
+                )
+            }
+
+            if (showTranslateSourceDialog) {
+                SubtitleTranslateDialog(
+                    initialTargetLang = initialTranslateLang,
+                    sourceTracks = currentVideo?.subtitleTracks.orEmpty(),
+                    isTranslating = isTranslatingSubtitles,
+                    progressDone = translationProgress.first,
+                    progressTotal = translationProgress.second,
+                    onConfirmSourceTrack = { track, lang ->
+                        showTranslateSourceDialog = false
+                        translateSourceSubtitle(track, lang)
+                    },
+                    onDismissRequest = { showTranslateSourceDialog = false },
+                )
+            }
+
             if (showTracksDialog) {
                 AlertDialog(
                     onDismissRequest = { showTracksDialog = false },
@@ -2471,6 +2584,60 @@ class ExoPlayerActivity : BaseActivity() {
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
                                     )
+                                }
+                            }
+                            item {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = !isTranslatingSubtitlesState.value) {
+                                            pendingTranslateLang = Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().get()
+                                            showTranslateFileDialog = true
+                                        }
+                                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Translate,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "Translate external subtitle...",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                            val sourceSubTracks = currentVideo?.subtitleTracks.orEmpty()
+                            if (sourceSubTracks.isNotEmpty()) {
+                                item {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = !isTranslatingSubtitlesState.value) {
+                                                showTranslateSourceDialog = true
+                                            }
+                                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Translate,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = "Translate source subtitle...",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
                                 }
                             }
                             item {

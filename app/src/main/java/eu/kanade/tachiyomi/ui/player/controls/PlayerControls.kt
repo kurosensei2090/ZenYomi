@@ -587,6 +587,10 @@ fun PlayerControls(
         val showFailedHosters by playerPreferences.showFailedHosters().collectAsState()
         val emptyHosters by playerPreferences.showEmptyHosters().collectAsState()
         val videoQualityTracks by viewModel.videoQualityTracks.collectAsState()
+        val currentVideo by viewModel.currentVideo.collectAsState()
+        val isTranslatingSubtitles by viewModel.isTranslatingSubtitles.collectAsState()
+        val translationProgress by viewModel.translationProgress.collectAsState()
+        val initialTranslateLang by subtitlePreferences.subtitleTranslationTargetLang().collectAsState()
 
         PlayerSheets(
             sheetShown = sheetShown,
@@ -594,6 +598,12 @@ fun PlayerControls(
             selectedSubtitles = selectedSubtitles.toList().toImmutableList(),
             onAddSubtitle = viewModel::addSubtitle,
             onSelectSubtitle = viewModel::selectSub,
+            sourceSubtitleTracks = currentVideo?.subtitleTracks.orEmpty(),
+            initialTranslateLang = initialTranslateLang,
+            isTranslatingSubtitles = isTranslatingSubtitles,
+            translationProgress = translationProgress,
+            onTranslateSubtitleFile = viewModel::translateExternalSubtitle,
+            onTranslateSourceSubtitle = viewModel::translateSourceSubtitle,
             audioTracks = audioTracks.toImmutableList(),
             selectedAudio = selectedAudio,
             onAddAudio = viewModel::addAudio,

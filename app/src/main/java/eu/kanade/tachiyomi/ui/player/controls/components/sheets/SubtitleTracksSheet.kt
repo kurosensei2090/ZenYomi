@@ -17,28 +17,41 @@
 
 package eu.kanade.tachiyomi.ui.player.controls.components.sheets
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel.VideoTrack
+import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.SubtitleTranslateDialog
 import kotlinx.collections.immutable.ImmutableList
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.padding
@@ -54,7 +67,55 @@ fun SubtitlesSheet(
     onOpenSubtitleDelay: () -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    sourceTracks: List<Track> = emptyList(),
+    initialTranslateLang: String = "en",
+    isTranslating: Boolean = false,
+    translationProgress: Pair<Int, Int> = 0 to 0,
+    onTranslateSubtitleFile: (Uri, String) -> Unit = { _, _ -> },
+    onTranslateSourceSubtitle: (Track, String) -> Unit = { _, _ -> },
 ) {
+    var showTranslateFileDialog by remember { mutableStateOf(false) }
+    var showTranslateSourceDialog by remember { mutableStateOf(false) }
+    var pendingTargetLang by remember { mutableStateOf(initialTranslateLang) }
+
+    val translateFilePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            showTranslateFileDialog = false
+            onTranslateSubtitleFile(uri, pendingTargetLang)
+        }
+    }
+
+    if (showTranslateFileDialog || (isTranslating && !showTranslateSourceDialog)) {
+        SubtitleTranslateDialog(
+            initialTargetLang = initialTranslateLang,
+            isTranslating = isTranslating,
+            progressDone = translationProgress.first,
+            progressTotal = translationProgress.second,
+            onConfirmFilePick = { lang ->
+                pendingTargetLang = lang
+                translateFilePicker.launch(arrayOf("*/*"))
+            },
+            onDismissRequest = { showTranslateFileDialog = false },
+        )
+    }
+
+    if (showTranslateSourceDialog) {
+        SubtitleTranslateDialog(
+            initialTargetLang = initialTranslateLang,
+            sourceTracks = sourceTracks,
+            isTranslating = isTranslating,
+            progressDone = translationProgress.first,
+            progressTotal = translationProgress.second,
+            onConfirmSourceTrack = { track, lang ->
+                showTranslateSourceDialog = false
+                onTranslateSourceSubtitle(track, lang)
+            },
+            onDismissRequest = { showTranslateSourceDialog = false },
+        )
+    }
+
     GenericTracksSheet(
         tracks = tracks,
         onDismissRequest = onDismissRequest,
@@ -86,6 +147,40 @@ fun SubtitlesSheet(
                 title = stringResource(AYMR.strings.player_sheets_add_ext_sub),
                 onClick = onAddSubtitle,
             )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !isTranslating) { showTranslateFileDialog = true }
+                    .height(48.dp)
+                    .padding(horizontal = MaterialTheme.padding.medium),
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Translate,
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                )
+                Text(text = "Translate external subtitle...")
+            }
+            if (sourceTracks.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !isTranslating) { showTranslateSourceDialog = true }
+                        .height(48.dp)
+                        .padding(horizontal = MaterialTheme.padding.medium),
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Translate,
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Text(text = "Translate source subtitle...")
+                }
+            }
         },
         track = { track ->
             SubtitleTrackRow(

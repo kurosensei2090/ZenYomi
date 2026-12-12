@@ -58,6 +58,7 @@ import eu.kanade.tachiyomi.animesource.model.SerializableHoster.Companion.toHost
 import eu.kanade.tachiyomi.animesource.model.ThumbnailInfo
 import eu.kanade.tachiyomi.animesource.model.TileInfo
 import eu.kanade.tachiyomi.animesource.model.TimeStamp
+import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.database.models.anime.Episode
@@ -71,6 +72,7 @@ import eu.kanade.tachiyomi.data.saver.Location
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
@@ -78,8 +80,10 @@ import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
+import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.utils.AniSkipApi
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
+import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
 import eu.kanade.tachiyomi.ui.player.utils.TrackSelect
 import eu.kanade.tachiyomi.ui.reader.SaveImageNotifier
 import eu.kanade.tachiyomi.util.editBackground
@@ -573,6 +577,12 @@ class PlayerViewModel @JvmOverloads constructor(
         _selectedAudio.update { id }
     }
 
+    private val _isTranslatingSubtitles = MutableStateFlow(false)
+    val isTranslatingSubtitles = _isTranslatingSubtitles.asStateFlow()
+
+    private val _translationProgress = MutableStateFlow(0 to 0)
+    val translationProgress = _translationProgress.asStateFlow()
+
     fun addSubtitle(uri: Uri) {
         val url = uri.toString()
         val isContentUri = url.startsWith("content://")
@@ -583,6 +593,65 @@ class PlayerViewModel @JvmOverloads constructor(
             MPVLib.command(arrayOf("sub-add", path, "cached"))
         } else {
             MPVLib.command(arrayOf("sub-add", path, "cached", name))
+        }
+    }
+
+    fun translateExternalSubtitle(uri: Uri, targetLang: String) {
+        if (_isTranslatingSubtitles.value) return
+        Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().set(targetLang)
+        viewModelScope.launchIO {
+            _isTranslatingSubtitles.value = true
+            _translationProgress.value = 0 to 0
+            try {
+                val result = SubtitleTranslator.translateFromUri(
+                    context = activity,
+                    client = Injekt.get<NetworkHelper>().client,
+                    uri = uri,
+                    targetLang = targetLang,
+                    onProgress = { done, total -> _translationProgress.value = done to total },
+                )
+                withUIContext {
+                    MPVLib.command(arrayOf("sub-add", result.file.absolutePath, "select", result.displayName))
+                    activity.toast("Translated subtitle loaded: ${result.displayName}")
+                }
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to translate external subtitle" }
+                withUIContext {
+                    activity.toast("Translation failed: ${e.message}")
+                }
+            } finally {
+                _isTranslatingSubtitles.value = false
+            }
+        }
+    }
+
+    fun translateSourceSubtitle(track: Track, targetLang: String) {
+        if (_isTranslatingSubtitles.value) return
+        Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().set(targetLang)
+        viewModelScope.launchIO {
+            _isTranslatingSubtitles.value = true
+            _translationProgress.value = 0 to 0
+            try {
+                val result = SubtitleTranslator.translateFromUrl(
+                    context = activity,
+                    client = Injekt.get<NetworkHelper>().client,
+                    url = track.url,
+                    label = track.lang,
+                    targetLang = targetLang,
+                    onProgress = { done, total -> _translationProgress.value = done to total },
+                )
+                withUIContext {
+                    MPVLib.command(arrayOf("sub-add", result.file.absolutePath, "select", result.displayName))
+                    activity.toast("Translated subtitle loaded: ${result.displayName}")
+                }
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to translate source subtitle" }
+                withUIContext {
+                    activity.toast("Translation failed: ${e.message}")
+                }
+            } finally {
+                _isTranslatingSubtitles.value = false
+            }
         }
     }
 
