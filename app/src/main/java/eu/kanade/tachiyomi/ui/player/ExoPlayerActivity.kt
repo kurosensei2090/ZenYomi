@@ -77,6 +77,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Translate
@@ -2671,6 +2672,35 @@ class ExoPlayerActivity : BaseActivity() {
                                         Spacer(Modifier.width(8.dp))
                                         Text(
                                             text = "Translate source subtitle...",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
+                                }
+                            }
+                            val epIdForClear = currentEpisode?.id ?: episodeId
+                            if (SubtitleTranslator.getSavedTranslatedForEpisode(this@ExoPlayerActivity, epIdForClear).isNotEmpty()) {
+                                item {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = !isTranslatingSubtitlesState.value) {
+                                                val deleted = SubtitleTranslator.clearSavedTranslationsForEpisode(this@ExoPlayerActivity, epIdForClear)
+                                                toast("Deleted $deleted translated subtitle file(s)")
+                                            }
+                                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = "Clear saved translations",
                                             color = MaterialTheme.colorScheme.primary,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Medium,

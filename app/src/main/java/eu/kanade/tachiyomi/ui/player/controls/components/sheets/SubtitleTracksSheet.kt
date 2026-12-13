@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Checkbox
@@ -73,6 +74,8 @@ fun SubtitlesSheet(
     translationProgress: Pair<Int, Int> = 0 to 0,
     onTranslateSubtitleFile: (Uri, String) -> Unit = { _, _ -> },
     onTranslateSourceSubtitle: (Track, String) -> Unit = { _, _ -> },
+    hasSavedTranslations: Boolean = false,
+    onClearSavedTranslations: () -> Unit = {},
 ) {
     var showTranslateFileDialog by remember { mutableStateOf(false) }
     var showTranslateSourceDialog by remember { mutableStateOf(false) }
@@ -179,6 +182,24 @@ fun SubtitlesSheet(
                         modifier = Modifier.size(28.dp),
                     )
                     Text(text = "Translate source subtitle...")
+                }
+            }
+            if (hasSavedTranslations) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !isTranslating) { onClearSavedTranslations() }
+                        .height(48.dp)
+                        .padding(horizontal = MaterialTheme.padding.medium),
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Text(text = "Clear saved translations")
                 }
             }
         },

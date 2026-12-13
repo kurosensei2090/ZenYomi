@@ -53,6 +53,7 @@ import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.cache.ChapterCache
+import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
 import eu.kanade.tachiyomi.data.export.ExportEntry
 import eu.kanade.tachiyomi.data.export.ExportEntry.Companion.toExportEntry
 import eu.kanade.tachiyomi.data.export.LibraryExporter
@@ -293,6 +294,10 @@ object SettingsDataScreen : SearchableSettings {
         val chapterCache = remember { Injekt.get<ChapterCache>() }
         var cacheReadableSizeSema by remember { mutableIntStateOf(0) }
         val cacheReadableSize = remember(cacheReadableSizeSema) { chapterCache.readableSize }
+        var translatedSubsSema by remember { mutableIntStateOf(0) }
+        val translatedSubsStats = remember(translatedSubsSema) {
+            SubtitleTranslator.getSavedTranslationsStats(context)
+        }
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_storage_usage),
@@ -331,6 +336,19 @@ object SettingsDataScreen : SearchableSettings {
                             } catch (e: Throwable) {
                                 logcat(LogPriority.ERROR, e)
                                 withUIContext { context.toast(MR.strings.cache_delete_error) }
+                            }
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = "Clear translated subtitles",
+                    subtitle = "${translatedSubsStats.first} file(s) (${android.text.format.Formatter.formatShortFileSize(context, translatedSubsStats.second)})",
+                    onClick = {
+                        scope.launchNonCancellable {
+                            val deleted = SubtitleTranslator.clearAllSavedTranslations(context)
+                            withUIContext {
+                                context.toast("Deleted $deleted translated subtitle file(s)")
+                                translatedSubsSema++
                             }
                         }
                     },

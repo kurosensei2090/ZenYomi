@@ -177,6 +177,48 @@ object SubtitleTranslator {
             .orEmpty()
     }
 
+    fun clearSavedTranslationsForEpisode(context: Context, episodeId: Long): Int {
+        if (episodeId <= 0L) return 0
+        val epDir = File(context.filesDir, "translated_subtitles/ep_$episodeId")
+        if (!epDir.exists()) return 0
+        var count = 0
+        epDir.listFiles()?.forEach { f ->
+            if (f.isFile && f.delete()) count++
+        }
+        epDir.delete()
+        return count
+    }
+
+    fun getSavedTranslationsStats(context: Context): Pair<Int, Long> {
+        val rootDir = File(context.filesDir, "translated_subtitles")
+        if (!rootDir.exists()) return 0 to 0L
+        var count = 0
+        var bytes = 0L
+        rootDir.walkTopDown().forEach { f ->
+            if (f.isFile) {
+                count++
+                bytes += f.length()
+            }
+        }
+        return count to bytes
+    }
+
+    fun clearAllSavedTranslations(context: Context): Int {
+        var count = 0
+        listOf(
+            File(context.filesDir, "translated_subtitles"),
+            File(context.cacheDir, "subtitles"),
+        ).forEach { dir ->
+            if (dir.exists()) {
+                dir.walkBottomUp().forEach { f ->
+                    if (f.isFile && f.delete()) count++
+                    else if (f.isDirectory && f != dir) f.delete()
+                }
+            }
+        }
+        return count
+    }
+
     private fun saveForEpisode(context: Context, episodeId: Long?, sourceFile: File, displayTitle: String, ext: String): File {
         if (episodeId == null || episodeId <= 0L) return sourceFile
         val epDir = File(context.filesDir, "translated_subtitles/ep_$episodeId").apply { mkdirs() }
@@ -291,9 +333,21 @@ object SubtitleTranslator {
 
         if (spans.isEmpty()) return normalized
 
+        val htmlTagRegex = Regex("""</?(?:i|b|u|font[^>]*|span[^>]*)>""", RegexOption.IGNORE_CASE)
+        val wasItalic = spans.map {
+            val trimmed = it.text.trim()
+            trimmed.startsWith("<i>", ignoreCase = true) && trimmed.endsWith("</i>", ignoreCase = true)
+        }
+        val cleanInputs = spans.map { span ->
+            span.text
+                .replace(htmlTagRegex, "")
+                .replace(Regex("""\s*\n\s*"""), " ")
+                .trim()
+        }
+
         val translatedList = translateBatchStrings(
             client = client,
-            items = spans.map { it.text.replace("\n", NEWLINE_TOKEN) },
+            items = cleanInputs,
             targetLang = targetLang,
             onProgress = onProgress,
         )
@@ -305,8 +359,9 @@ object SubtitleTranslator {
                 out.append(lines[lineCursor]).append('\n')
                 lineCursor++
             }
-            val translated = translatedList[idx].replace(NEWLINE_TOKEN.trim(), "\n").trim()
-            out.append(translated).append('\n')
+            val translated = translatedList[idx].trim()
+            val formatted = if (wasItalic[idx]) "<i>$translated</i>" else translated
+            out.append(formatted).append('\n')
             lineCursor = span.endLineExclusive
         }
         while (lineCursor < lines.size) {
@@ -337,6 +392,8 @@ object SubtitleTranslator {
         val segments = mutableListOf<AssSegment>()
         val allTextPieces = mutableListOf<String>()
 
+        val drawingTagRegex = Regex("""\\p[1-9]\d*""")
+
         for ((lineIdx, line) in lines.withIndex()) {
             if (!line.startsWith("Dialogue:", ignoreCase = true)) continue
             val parts = line.split(",", limit = 10)
@@ -344,6 +401,8 @@ object SubtitleTranslator {
 
             val prefix = parts.subList(0, 9).joinToString(",") + ","
             val rawText = parts[9]
+            // Never alter ASS vector drawing commands (e.g. {\p1}m 0 0 l 100 0...{\p0})
+            if (drawingTagRegex.containsMatchIn(rawText)) continue
             val tokens = mutableListOf<String>()
             val textIndices = mutableListOf<Int>()
 
@@ -353,7 +412,7 @@ object SubtitleTranslator {
                     val plain = rawText.substring(lastEnd, match.range.first)
                     if (plain.isNotBlank()) {
                         textIndices.add(tokens.size)
-                        allTextPieces.add(plain.replace("\\N", NEWLINE_TOKEN).replace("\\n", NEWLINE_TOKEN))
+                        allTextPieces.add(plain.replace("\\N", " ").replace("\\n", " ").trim())
                     }
                     tokens.add(plain)
                 }
@@ -364,7 +423,7 @@ object SubtitleTranslator {
                 val tail = rawText.substring(lastEnd)
                 if (tail.isNotBlank()) {
                     textIndices.add(tokens.size)
-                    allTextPieces.add(tail.replace("\\N", NEWLINE_TOKEN).replace("\\n", NEWLINE_TOKEN))
+                    allTextPieces.add(tail.replace("\\N", " ").replace("\\n", " ").trim())
                 }
                 tokens.add(tail)
             }
@@ -381,10 +440,11 @@ object SubtitleTranslator {
         for (seg in segments) {
             val mutableTokens = seg.tokens.toMutableList()
             for (tokIdx in seg.textIndices) {
-                val translated = translatedPieces[pieceCursor++]
-                    .replace(NEWLINE_TOKEN.trim(), "\\N")
-                    .trim()
-                mutableTokens[tokIdx] = translated
+                val orig = seg.tokens[tokIdx]
+                val leadingSpace = if (orig.startsWith(" ")) " " else ""
+                val trailingSpace = if (orig.endsWith(" ")) " " else ""
+                val translated = translatedPieces[pieceCursor++].trim()
+                mutableTokens[tokIdx] = "$leadingSpace$translated$trailingSpace"
             }
             lines[seg.lineIndex] = seg.prefix + mutableTokens.joinToString("")
         }

@@ -6,10 +6,14 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.8] - 2026-12-13
 
-### 🌟 Overview of Release 1.0.8 (Builds 116 – 117)
-ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116), and fixes MPV server switching after failures + MovieBox/CDN mid-playback disconnects (#82, Build 117).
+### 🌟 Overview of Release 1.0.8 (Builds 116 – 118)
+ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116), fixes MPV server switching after failures + MovieBox/CDN mid-playback disconnects (#82, Build 117), and adds in-app deletion for saved translated subtitles, more natural full-sentence translation, and ASS vector-drawing protection (#80, Build 118).
 
 ### 🎨 Player & UI Fixes
+- **Subtitle Translator Cleanup, Quality & ASS Effects Protection (Issue #80, Build 118)**:
+  - Added **Clear saved translations** inside both MPV (`SubtitlesSheet`) and ExoPlayer (`ExoPlayerActivity`) for the current episode, plus **Clear translated subtitles** (with file count & storage size) in *Settings → Data and storage* (`SettingsDataScreen`).
+  - Improved translation naturalness by normalizing multi-line cues into full sentences and stripping/restoring inline HTML formatting tags (`<i>`, `<b>`, `<u>`, `<font>`).
+  - Protected `.ass` vector drawing commands (`{\p1}...{\p0}`) and override/effect tags (`\pos`, `\move`, `\fad`, `\t`, `\clip`) from being altered during translation.
 - **MPV Server Switching & Stream Reconnect Fix (Issue #82, Build 117)**:
   - Reset stale `referrer` and `http-header-fields` in `PlayerActivity.setHttpOptions()` before loading a new server so headers from a failed server never leak into the next server.
   - Guarded `PlayerObserver.efEvent()` during `loadfile ... replace` transitions (`isReplacingStream`) and cancelled `loadWatchdogJob` on `fileLoaded()` so outgoing stream-end events never fail the newly selected server.
@@ -22,6 +26,7 @@ ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for land
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 118** | `pending` | Add in-app Clear saved translations (player + Data Settings), improve translation naturalness, and protect ASS vector drawings/effects (Issue #80) |
 | **Build 117** | `263b430` | Fix MPV server switching after failures (clear stale headers, guard efEvent race) and add `reconnect_streamed=1` for MovieBox/CDN drops (Issue #82) |
 | **Build 116** | `6223bed` | Split subtitle translator dialog into two side-by-side columns in landscape mode (Issue #81) |
 

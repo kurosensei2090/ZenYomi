@@ -605,6 +605,17 @@ class PlayerViewModel @JvmOverloads constructor(
         }
     }
 
+    fun hasSavedTranslations(): Boolean {
+        val episodeId = currentEpisode.value?.id ?: return false
+        return SubtitleTranslator.getSavedTranslatedForEpisode(activity, episodeId).isNotEmpty()
+    }
+
+    fun clearSavedTranslations() {
+        val episodeId = currentEpisode.value?.id ?: return
+        val deleted = SubtitleTranslator.clearSavedTranslationsForEpisode(activity, episodeId)
+        activity.toast("Deleted $deleted translated subtitle file(s)")
+    }
+
     fun translateExternalSubtitle(uri: Uri, targetLang: String) {
         if (_isTranslatingSubtitles.value) return
         Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().set(targetLang)
