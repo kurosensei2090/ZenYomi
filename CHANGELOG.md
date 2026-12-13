@@ -18,7 +18,7 @@ ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for land
 
 | Build | Commit | Description |
 |---|---|---|
-| **Build 116** | `pending` | Split subtitle translator dialog into two side-by-side columns in landscape mode (Issue #81) |
+| **Build 116** | `6223bed` | Split subtitle translator dialog into two side-by-side columns in landscape mode (Issue #81) |
 
 ---
 
