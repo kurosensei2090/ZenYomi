@@ -26,7 +26,7 @@ ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for land
 
 | Build | Commit | Description |
 |---|---|---|
-| **Build 118** | `pending` | Add in-app Clear saved translations (player + Data Settings), improve translation naturalness, and protect ASS vector drawings/effects (Issue #80) |
+| **Build 118** | `95a7022` | Add in-app Clear saved translations (player + Data Settings), improve translation naturalness, and protect ASS vector drawings/effects (Issue #80) |
 | **Build 117** | `263b430` | Fix MPV server switching after failures (clear stale headers, guard efEvent race) and add `reconnect_streamed=1` for MovieBox/CDN drops (Issue #82) |
 | **Build 116** | `6223bed` | Split subtitle translator dialog into two side-by-side columns in landscape mode (Issue #81) |
 
