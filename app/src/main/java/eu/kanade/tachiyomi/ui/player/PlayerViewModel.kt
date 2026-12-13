@@ -504,6 +504,7 @@ class PlayerViewModel @JvmOverloads constructor(
         }
 
         isLoadingTracks.update { _ -> true }
+        loadWatchdogJob?.cancel()
         updateIsLoadingEpisode(false)
         setPausedState()
     }
@@ -1823,6 +1824,10 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     private var loadWatchdogJob: kotlinx.coroutines.Job? = null
+
+    fun cancelLoadWatchdog() {
+        loadWatchdogJob?.cancel()
+    }
 
     private suspend fun loadVideo(
         source: AnimeSource?,

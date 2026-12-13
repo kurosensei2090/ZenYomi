@@ -6,10 +6,14 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.8] - 2026-12-13
 
-### 🌟 Overview of Release 1.0.8 (Build 116)
-ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116).
+### 🌟 Overview of Release 1.0.8 (Builds 116 – 117)
+ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116), and fixes MPV server switching after failures + MovieBox/CDN mid-playback disconnects (#82, Build 117).
 
 ### 🎨 Player & UI Fixes
+- **MPV Server Switching & Stream Reconnect Fix (Issue #82, Build 117)**:
+  - Reset stale `referrer` and `http-header-fields` in `PlayerActivity.setHttpOptions()` before loading a new server so headers from a failed server never leak into the next server.
+  - Guarded `PlayerObserver.efEvent()` during `loadfile ... replace` transitions (`isReplacingStream`) and cancelled `loadWatchdogJob` on `fileLoaded()` so outgoing stream-end events never fail the newly selected server.
+  - Added `reconnect_streamed=1,reconnect_at_eof=1` and increased `network-timeout` to `30`s in MPV's `demuxer-lavf-o` options to recover from MovieBox/CDN mid-playback drops.
 - **Two-Column Subtitle Translator Dialog (Issue #81, Build 116)**:
   - Widened `SubtitleTranslateDialog` for landscape playback and split **Source Subtitle Track** and **Target Language** into two independent side-by-side scrollable columns separated by a vertical divider.
   - Updated external subtitle file translation to display target languages in a 2-column grid for faster selection.
@@ -18,6 +22,7 @@ ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for land
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 117** | `pending` | Fix MPV server switching after failures (clear stale headers, guard efEvent race) and add `reconnect_streamed=1` for MovieBox/CDN drops (Issue #82) |
 | **Build 116** | `6223bed` | Split subtitle translator dialog into two side-by-side columns in landscape mode (Issue #81) |
 
 ---

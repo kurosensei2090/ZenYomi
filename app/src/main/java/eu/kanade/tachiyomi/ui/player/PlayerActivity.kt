@@ -771,11 +771,18 @@ class PlayerActivity : BaseActivity() {
     internal fun event(eventId: Int) {
         if (player.isExiting) return
         when (eventId) {
+            MPVLib.mpvEventId.MPV_EVENT_START_FILE -> {
+                isReplacingStream = false
+            }
             MPVLib.mpvEventId.MPV_EVENT_FILE_LOADED -> {
+                isReplacingStream = false
                 viewModel.viewModelScope.launchIO { fileLoaded() }
             }
             MPVLib.mpvEventId.MPV_EVENT_SEEK -> viewModel.isLoading.update { true }
-            MPVLib.mpvEventId.MPV_EVENT_PLAYBACK_RESTART -> player.isExiting = false
+            MPVLib.mpvEventId.MPV_EVENT_PLAYBACK_RESTART -> {
+                isReplacingStream = false
+                player.isExiting = false
+            }
         }
     }
 
@@ -1091,6 +1098,9 @@ class PlayerActivity : BaseActivity() {
         )
     }
 
+    @Volatile
+    var isReplacingStream: Boolean = false
+
     fun onPlaybackError(errorMessage: String) {
         if (player.isExiting) return
         viewModel.onPlaybackError(errorMessage)
@@ -1169,6 +1179,8 @@ class PlayerActivity : BaseActivity() {
                     viewModel.updateVideo(newVideo)
                 }
 
+                isReplacingStream = true
+                playerObserver.resetHttpError()
                 MPVLib.command(
                     arrayOf(
                         "loadfile",
@@ -1255,6 +1267,9 @@ class PlayerActivity : BaseActivity() {
 
     fun setHttpOptions(video: Video) {
         if (viewModel.isEpisodeOnline() != true) return
+        // Reset previous server's headers so stale Referer/fields never leak into the next server
+        MPVLib.setOptionString("referrer", "")
+        MPVLib.setOptionString("http-header-fields", "")
         val source = viewModel.currentSource.value as? AnimeHttpSource
 
         val headers = (video.headers ?: source?.headers)
@@ -1290,8 +1305,11 @@ class PlayerActivity : BaseActivity() {
         }
 
         // Network stability & progressive stream options
-        MPVLib.setOptionString("network-timeout", "15")
-        MPVLib.setOptionString("demuxer-lavf-o", "reconnect=1,reconnect_delay_max=5,reconnect_on_http_error=4xx,5xx")
+        MPVLib.setOptionString("network-timeout", "30")
+        MPVLib.setOptionString(
+            "demuxer-lavf-o",
+            "reconnect=1,reconnect_streamed=1,reconnect_at_eof=1,reconnect_delay_max=5,reconnect_on_http_error=4xx,5xx",
+        )
         MPVLib.setOptionString("demuxer-lavf-buffersize", "2097152")
         MPVLib.setOptionString("stream-buffer-size", "${4 * 1024 * 1024}")
         MPVLib.setOptionString("demuxer-readahead-secs", "8")
@@ -1367,6 +1385,7 @@ class PlayerActivity : BaseActivity() {
     // at void is.xyz.mpv.MPVLib.event(int) (MPVLib.java:86)
     private fun fileLoaded() {
         if (player.isExiting) return
+        viewModel.cancelLoadWatchdog()
         setMpvOptions()
         setMpvMediaTitle()
         setupPlayerOrientation()

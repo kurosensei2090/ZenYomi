@@ -35,6 +35,11 @@ class PlayerObserver(val activity: PlayerActivity) :
     }
 
     override fun efEvent(err: String?) {
+        if (activity.isReplacingStream) {
+            httpError = null
+            logcat(LogPriority.DEBUG) { "Ignoring efEvent during stream replacement ($err)" }
+            return
+        }
         val hadHttpError = !httpError.isNullOrEmpty()
         var errorMessage = err ?: "Error: File ended"
         if (hadHttpError) {
@@ -53,6 +58,10 @@ class PlayerObserver(val activity: PlayerActivity) :
     }
 
     private var httpError: String? = null
+
+    fun resetHttpError() {
+        httpError = null
+    }
 
     override fun logMessage(prefix: String, level: Int, text: String) {
         val logPriority = when (level) {
