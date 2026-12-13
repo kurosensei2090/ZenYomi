@@ -17,6 +17,9 @@ class SubtitlePreferences(
 ) {
     fun preferredSubLanguages() = preferenceStore.getString("pref_subtitle_lang", "")
     fun subtitleTranslationTargetLang() = preferenceStore.getString("pref_subtitle_translate_lang", "en")
+    fun subtitleTranslationProvider() = preferenceStore.getString("pref_subtitle_translate_provider", "google")
+    fun subtitleTranslationApiKey() = preferenceStore.getString("pref_subtitle_translate_api_key", "")
+    fun subtitleTranslationModel() = preferenceStore.getString("pref_subtitle_translate_model", "")
     fun subtitleWhitelist() = preferenceStore.getString("pref_subtitle_whitelist", "")
     fun subtitleBlacklist() = preferenceStore.getString("pref_subtitle_blacklist", "")
 

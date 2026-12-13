@@ -7,14 +7,20 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
+import org.json.JSONObject
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.io.File
 import java.net.URLEncoder
 import java.nio.charset.Charset
@@ -278,8 +284,12 @@ object SubtitleTranslator {
 
         val subCacheDir = File(context.filesDir, "translated_subtitles/cache").apply { mkdirs() }
         val hash = sha256Short(rawBytes)
+        val prefs = Injekt.get<SubtitlePreferences>()
+        val providerTag = prefs.subtitleTranslationProvider().get().takeIf {
+            it != "google" && prefs.subtitleTranslationApiKey().get().isNotBlank()
+        } ?: "google"
         val safeBase = sourceName.substringBeforeLast('.').replace(Regex("[^a-zA-Z0-9._-]"), "_").take(40)
-        val cachedFile = File(subCacheDir, "translated_${hash}_${targetLang}_${safeBase}.${format.ext}")
+        val cachedFile = File(subCacheDir, "v2_${providerTag}_${hash}_${targetLang}_${safeBase}.${format.ext}")
         val displayTitle = "${sourceName.substringBeforeLast('.')} [$targetLang]"
 
         if (!cachedFile.exists() || cachedFile.length() == 0L) {
@@ -451,6 +461,58 @@ object SubtitleTranslator {
         return lines.joinToString("\n")
     }
 
+    private data class MergedGroup(
+        val indices: List<Int>,
+        val mergedText: String,
+    )
+
+    private fun buildMergedSentenceGroups(items: List<String>): List<MergedGroup> {
+        val groups = mutableListOf<MergedGroup>()
+        val endPunct = setOf('.', '!', '?', '…', '。', '！', '？', '"', '\'', ')', ']', '♪', '~')
+        var i = 0
+        while (i < items.size) {
+            val indices = mutableListOf(i)
+            val sb = StringBuilder(items[i].replace("\n", " ").trim())
+            while (i + 1 < items.size && indices.size < 3 && sb.length < 280) {
+                val cur = sb.toString().trimEnd()
+                val next = items[i + 1].replace("\n", " ").trim()
+                if (cur.isEmpty() || next.isEmpty()) break
+                if (cur.last() in endPunct) break
+                if (next.startsWith("-") || next.startsWith("–") || next.startsWith("[") || next.startsWith("(") || next.startsWith("♪")) break
+                i++
+                indices.add(i)
+                sb.append(' ').append(next)
+            }
+            groups.add(MergedGroup(indices, sb.toString()))
+            i++
+        }
+        return groups
+    }
+
+    private fun splitTranslatedProportionally(translated: String, origLengths: List<Int>): List<String> {
+        if (origLengths.size <= 1) return listOf(translated)
+        val words = translated.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
+        if (words.size < origLengths.size) {
+            return List(origLengths.size) { idx -> if (idx == 0) translated else "" }
+        }
+        val totalOrig = origLengths.sum().coerceAtLeast(1)
+        val result = mutableListOf<String>()
+        var wordCursor = 0
+        for (g in origLengths.indices) {
+            if (g == origLengths.lastIndex) {
+                result.add(words.subList(wordCursor, words.size).joinToString(" "))
+            } else {
+                val remainingGroups = origLengths.size - g - 1
+                val targetWords = ((words.size.toDouble() * origLengths[g]) / totalOrig).toInt().coerceAtLeast(1)
+                val maxAllowed = (words.size - wordCursor - remainingGroups).coerceAtLeast(1)
+                val takeCount = targetWords.coerceAtMost(maxAllowed)
+                result.add(words.subList(wordCursor, wordCursor + takeCount).joinToString(" "))
+                wordCursor += takeCount
+            }
+        }
+        return result
+    }
+
     private suspend fun translateBatchStrings(
         client: OkHttpClient,
         items: List<String>,
@@ -461,26 +523,152 @@ object SubtitleTranslator {
         val results = MutableList(total) { items[it] }
         onProgress(0, total)
 
-        var idx = 0
-        while (idx < total) {
+        val prefs = Injekt.get<SubtitlePreferences>()
+        val provider = prefs.subtitleTranslationProvider().get()
+        val apiKey = prefs.subtitleTranslationApiKey().get().trim()
+        val customModel = prefs.subtitleTranslationModel().get().trim()
+        val useAi = apiKey.isNotBlank() && (provider == "gemini" || provider == "openai")
+
+        val groups = buildMergedSentenceGroups(items)
+        val groupTexts = groups.map { it.mergedText }
+
+        var gIdx = 0
+        var doneCues = 0
+        while (gIdx < groups.size) {
             currentCoroutineContext().ensureActive()
             val batch = mutableListOf<String>()
             var charCount = 0
-            while (idx + batch.size < total && batch.size < 30) {
-                val candidate = items[idx + batch.size].replace("\n", " ")
-                if (batch.isNotEmpty() && charCount + candidate.length > 2800) break
+            val maxBatch = if (useAi) 25 else 30
+            while (gIdx + batch.size < groups.size && batch.size < maxBatch) {
+                val candidate = groupTexts[gIdx + batch.size]
+                if (batch.isNotEmpty() && charCount + candidate.length > 2600) break
                 batch.add(candidate)
                 charCount += candidate.length + 1
             }
 
-            val translatedBatch = translateChunkWithFallback(client, batch, targetLang)
-            for (k in translatedBatch.indices) {
-                results[idx + k] = translatedBatch[k]
+            val translatedBatch = if (useAi) {
+                runCatching {
+                    if (provider == "gemini") {
+                        requestGeminiTranslate(client, batch, targetLang, apiKey, customModel.ifBlank { "gemini-2.0-flash" })
+                    } else {
+                        requestOpenAiTranslate(client, batch, targetLang, apiKey, customModel.ifBlank { "gpt-4o-mini" })
+                    }
+                }.getOrElse {
+                    translateChunkWithFallback(client, batch, targetLang)
+                }
+            } else {
+                translateChunkWithFallback(client, batch, targetLang)
             }
-            idx += batch.size
-            onProgress(idx, total)
+
+            for (k in translatedBatch.indices) {
+                val grp = groups[gIdx + k]
+                val splitPieces = splitTranslatedProportionally(
+                    translatedBatch[k],
+                    grp.indices.map { items[it].length.coerceAtLeast(1) },
+                )
+                for ((offset, origIdx) in grp.indices.withIndex()) {
+                    results[origIdx] = splitPieces[offset]
+                }
+                doneCues += grp.indices.size
+            }
+            gIdx += batch.size
+            onProgress(doneCues.coerceAtMost(total), total)
         }
         return results
+    }
+
+    private fun buildAiPrompt(batch: List<String>, targetLang: String): String {
+        val langName = SUPPORTED_LANGUAGES.firstOrNull { it.code == targetLang }?.displayName ?: targetLang
+        val inputJson = JSONArray(batch).toString()
+        return "Translate the following anime/movie subtitle dialogue lines into natural, idiomatic, conversational $langName. " +
+            "Do NOT translate literally or word-for-word; preserve tone, emotion, and natural phrasing. " +
+            "Return ONLY a valid JSON array of strings with the exact same length (${batch.size}) in the same order.\n\n$inputJson"
+    }
+
+    private fun parseAiJsonArray(text: String, expectedSize: Int): List<String> {
+        val trimmed = text.trim()
+            .removePrefix("```json")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val arr = JSONArray(trimmed)
+        if (arr.length() != expectedSize) {
+            throw IllegalStateException("AI returned ${arr.length()} lines instead of $expectedSize")
+        }
+        return List(expectedSize) { i -> arr.optString(i, "") }
+    }
+
+    private fun requestGeminiTranslate(
+        client: OkHttpClient,
+        batch: List<String>,
+        targetLang: String,
+        apiKey: String,
+        model: String,
+    ): List<String> {
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+        val payload = JSONObject().apply {
+            put(
+                "contents",
+                JSONArray().put(
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(JSONObject().put("text", buildAiPrompt(batch, targetLang))),
+                    ),
+                ),
+            )
+        }
+        val req = Request.Builder()
+            .url(url)
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        return client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IllegalStateException("Gemini HTTP ${resp.code}")
+            val root = JSONObject(resp.body.string())
+            val outText = root.getJSONArray("candidates")
+                .getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts")
+                .getJSONObject(0)
+                .getString("text")
+            parseAiJsonArray(outText, batch.size)
+        }
+    }
+
+    private fun requestOpenAiTranslate(
+        client: OkHttpClient,
+        batch: List<String>,
+        targetLang: String,
+        apiKey: String,
+        model: String,
+    ): List<String> {
+        val url = "https://api.openai.com/v1/chat/completions"
+        val payload = JSONObject().apply {
+            put("model", model)
+            put(
+                "messages",
+                JSONArray().put(
+                    JSONObject().apply {
+                        put("role", "user")
+                        put("content", buildAiPrompt(batch, targetLang))
+                    },
+                ),
+            )
+            put("temperature", 0.3)
+        }
+        val req = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $apiKey")
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        return client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IllegalStateException("OpenAI HTTP ${resp.code}")
+            val root = JSONObject(resp.body.string())
+            val outText = root.getJSONArray("choices")
+                .getJSONObject(0)
+                .getJSONObject("message")
+                .getString("content")
+            parseAiJsonArray(outText, batch.size)
+        }
     }
 
     private suspend fun translateChunkWithFallback(

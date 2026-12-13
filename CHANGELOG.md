@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.8] - 2026-12-13
 
-### 🌟 Overview of Release 1.0.8 (Builds 116 – 118)
-ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116), fixes MPV server switching after failures + MovieBox/CDN mid-playback disconnects (#82, Build 117), and adds in-app deletion for saved translated subtitles, more natural full-sentence translation, and ASS vector-drawing protection (#80, Build 118).
+### 🌟 Overview of Release 1.0.8 (Builds 116 – 119)
+ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116), fixes MPV server switching after failures + MovieBox/CDN mid-playback disconnects (#82, Build 117), adds in-app deletion for saved translated subtitles, more natural full-sentence translation, and ASS vector-drawing protection (#80, Build 118), and adds cross-cue sentence merging plus optional user-provided Gemini/OpenAI-compatible AI translation for natural, non-literal anime dialogue (#80, Build 119).
 
 ### 🎨 Player & UI Fixes
+- **Cross-Cue Sentence Merging & Optional AI Subtitle Translation (Issue #80, Build 119)**:
+  - Added cross-cue sentence merging in `SubtitleTranslator` so incomplete sentences split across consecutive timed cues are translated together as complete, natural sentences and distributed back across cue timestamps.
+  - Added optional **Translation Engine** (**Google Translate (Free)**, **Google Gemini**, or **OpenAI-Compatible**), **AI API Key**, and **AI Model Name** settings in *Settings → Player → Subtitle settings* (`PlayerSettingsSubtitleScreen`, `SubtitlePreferences`), with automatic fallback to Google Translate if no key is set or an AI request fails.
 - **Subtitle Translator Cleanup, Quality & ASS Effects Protection (Issue #80, Build 118)**:
   - Added **Clear saved translations** inside both MPV (`SubtitlesSheet`) and ExoPlayer (`ExoPlayerActivity`) for the current episode, plus **Clear translated subtitles** (with file count & storage size) in *Settings → Data and storage* (`SettingsDataScreen`).
   - Improved translation naturalness by normalizing multi-line cues into full sentences and stripping/restoring inline HTML formatting tags (`<i>`, `<b>`, `<u>`, `<font>`).
@@ -26,6 +29,7 @@ ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for land
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 119** | `pending` | Add cross-cue sentence merging and optional user-provided Gemini/OpenAI AI subtitle translation in Subtitle Settings (Issue #80) |
 | **Build 118** | `95a7022` | Add in-app Clear saved translations (player + Data Settings), improve translation naturalness, and protect ASS vector drawings/effects (Issue #80) |
 | **Build 117** | `263b430` | Fix MPV server switching after failures (clear stale headers, guard efEvent race) and add `reconnect_streamed=1` for MovieBox/CDN drops (Issue #82) |
 | **Build 116** | `6223bed` | Split subtitle translator dialog into two side-by-side columns in landscape mode (Issue #81) |

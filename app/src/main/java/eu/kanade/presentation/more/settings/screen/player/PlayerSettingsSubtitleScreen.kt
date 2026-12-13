@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
@@ -78,6 +80,30 @@ object PlayerSettingsSubtitleScreen : SearchableSettings {
                 preference = blacklist,
                 dialogSubtitle = stringResource(AYMR.strings.pref_player_subtitle_blacklist_info),
                 title = stringResource(AYMR.strings.pref_player_subtitle_blacklist),
+            ),
+            Preference.PreferenceGroup(
+                title = "Subtitle Translator",
+                preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.ListPreference(
+                        preference = subtitlePreferences.subtitleTranslationProvider(),
+                        entries = persistentMapOf(
+                            "google" to "Google Translate (Free, No Key)",
+                            "gemini" to "Google Gemini (Natural AI Dialogue)",
+                            "openai" to "OpenAI-Compatible (Natural AI Dialogue)",
+                        ),
+                        title = "Translation Engine",
+                    ),
+                    Preference.PreferenceItem.EditTextInfoPreference(
+                        preference = subtitlePreferences.subtitleTranslationApiKey(),
+                        dialogSubtitle = "Optional API key for Gemini (Google AI Studio) or OpenAI-compatible services. Leave empty to use free Google Translate.",
+                        title = "AI API Key (Optional)",
+                    ),
+                    Preference.PreferenceItem.EditTextInfoPreference(
+                        preference = subtitlePreferences.subtitleTranslationModel(),
+                        dialogSubtitle = "Optional custom model name. Defaults to gemini-2.0-flash (Gemini) or gpt-4o-mini (OpenAI).",
+                        title = "AI Model Name (Optional)",
+                    ),
+                ),
             ),
         )
     }
