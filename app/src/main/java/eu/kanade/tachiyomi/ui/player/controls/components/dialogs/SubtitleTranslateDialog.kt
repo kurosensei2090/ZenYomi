@@ -5,12 +5,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
@@ -18,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,9 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
+import eu.kanade.tachiyomi.ui.player.utils.TranslationLanguage
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -50,12 +59,19 @@ fun SubtitleTranslateDialog(
         )
     }
     var selectedTrackIndex by remember(sourceTracks) { mutableStateOf(0) }
+    val hasSourceTracks = sourceTracks.isNotEmpty() && onConfirmSourceTrack != null
 
     AlertDialog(
         onDismissRequest = { if (!isTranslating) onDismissRequest() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = if (isTranslating) {
+            Modifier.fillMaxWidth(0.85f).widthIn(max = 420.dp)
+        } else {
+            Modifier.fillMaxWidth(0.88f).widthIn(max = 680.dp)
+        },
         title = {
             Text(
-                text = if (sourceTracks.isNotEmpty() && onConfirmSourceTrack != null) {
+                text = if (hasSourceTracks) {
                     "Translate source subtitle"
                 } else {
                     "Translate subtitle file"
@@ -86,44 +102,59 @@ fun SubtitleTranslateDialog(
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                 }
-            } else {
-                LazyColumn(
+            } else if (hasSourceTracks) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp),
+                        .heightIn(max = 260.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (sourceTracks.isNotEmpty() && onConfirmSourceTrack != null) {
-                        item {
-                            Text(
-                                text = "SOURCE SUBTITLE TRACK",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(vertical = 4.dp),
-                            )
-                        }
-                        items(sourceTracks.indices.toList()) { idx ->
-                            val track = sourceTracks[idx]
-                            val label = track.lang.ifBlank { "Track ${idx + 1}" }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { selectedTrackIndex = idx }
-                                    .padding(vertical = 4.dp),
-                            ) {
-                                RadioButton(
-                                    selected = selectedTrackIndex == idx,
-                                    onClick = { selectedTrackIndex = idx },
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(text = label, style = MaterialTheme.typography.bodyMedium)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    ) {
+                        Text(
+                            text = "SOURCE SUBTITLE TRACK",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                        LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                            items(sourceTracks.indices.toList()) { idx ->
+                                val track = sourceTracks[idx]
+                                val label = track.lang.ifBlank { "Track ${idx + 1}" }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { selectedTrackIndex = idx }
+                                        .padding(vertical = 2.dp),
+                                ) {
+                                    RadioButton(
+                                        selected = selectedTrackIndex == idx,
+                                        onClick = { selectedTrackIndex = idx },
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
-                        item { Spacer(Modifier.height(8.dp)) }
                     }
 
-                    item {
+                    VerticalDivider(modifier = Modifier.fillMaxHeight())
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    ) {
                         Text(
                             text = "TARGET LANGUAGE",
                             style = MaterialTheme.typography.labelMedium,
@@ -131,21 +162,42 @@ fun SubtitleTranslateDialog(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
+                        LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                            items(SubtitleTranslator.SUPPORTED_LANGUAGES) { lang ->
+                                LanguageOptionRow(
+                                    lang = lang,
+                                    selected = selectedLang == lang.code,
+                                    onSelect = { selectedLang = lang.code },
+                                )
+                            }
+                        }
                     }
-                    items(SubtitleTranslator.SUPPORTED_LANGUAGES) { lang ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedLang = lang.code }
-                                .padding(vertical = 2.dp),
-                        ) {
-                            RadioButton(
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp),
+                ) {
+                    Text(
+                        text = "TARGET LANGUAGE",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(SubtitleTranslator.SUPPORTED_LANGUAGES) { lang ->
+                            LanguageOptionRow(
+                                lang = lang,
                                 selected = selectedLang == lang.code,
-                                onClick = { selectedLang = lang.code },
+                                onSelect = { selectedLang = lang.code },
                             )
-                            Spacer(Modifier.width(8.dp))
-                            Text(text = lang.displayName, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -155,10 +207,10 @@ fun SubtitleTranslateDialog(
             if (!isTranslating) {
                 TextButton(
                     onClick = {
-                        if (sourceTracks.isNotEmpty() && onConfirmSourceTrack != null) {
+                        if (hasSourceTracks) {
                             val track = sourceTracks.getOrNull(selectedTrackIndex)
                             if (track != null) {
-                                onConfirmSourceTrack(track, selectedLang)
+                                onConfirmSourceTrack?.invoke(track, selectedLang)
                             }
                         } else {
                             onConfirmFilePick?.invoke(selectedLang)
@@ -175,4 +227,31 @@ fun SubtitleTranslateDialog(
             }
         },
     )
+}
+
+@Composable
+private fun LanguageOptionRow(
+    lang: TranslationLanguage,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .padding(vertical = 2.dp),
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = onSelect,
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = lang.displayName,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }

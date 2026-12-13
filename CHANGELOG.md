@@ -4,6 +4,24 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ---
 
+## [v1.0.8] - 2026-12-13
+
+### 🌟 Overview of Release 1.0.8 (Build 116)
+ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116).
+
+### 🎨 Player & UI Fixes
+- **Two-Column Subtitle Translator Dialog (Issue #81, Build 116)**:
+  - Widened `SubtitleTranslateDialog` for landscape playback and split **Source Subtitle Track** and **Target Language** into two independent side-by-side scrollable columns separated by a vertical divider.
+  - Updated external subtitle file translation to display target languages in a 2-column grid for faster selection.
+
+### 📦 Build History for v1.0.8
+
+| Build | Commit | Description |
+|---|---|---|
+| **Build 116** | `pending` | Split subtitle translator dialog into two side-by-side columns in landscape mode (Issue #81) |
+
+---
+
 ## [v1.0.7] - 2026-11-28
 
 ### 🌟 Overview of Release 1.0.7 (Builds 101 – 115)
