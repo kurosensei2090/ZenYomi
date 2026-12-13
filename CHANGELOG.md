@@ -58,6 +58,7 @@ ZenYomi v1.0.7 adds direct `OkHttpClient` episode downloading for non-manifest H
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 115** | `4f8a160` | Fix source subtitle translation headers/cookies (Cloudflare/2Dhive), auto-reload translated subtitles per episode, and export to `Downloads/ZenYomi/Subtitles/` (Issue #80) |
 | **Build 114** | `77bb314` | Add on-demand subtitle translator for external and source-provided `.srt`/`.vtt`/`.ass` subtitles in MPV and ExoPlayer (Issue #78) |
 | **Build 113** | `07728fc` | Add long-press multi-selection and bulk deletion to Anime and Manga History (Issue #77) |
 | **Build 112** | `4b8ff96` | Add Auto server switching toggle (off by default) and fix server-switch freeze/infinite spinner (Issue #76) |
