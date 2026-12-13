@@ -596,9 +596,18 @@ class PlayerViewModel @JvmOverloads constructor(
         }
     }
 
+    fun loadSavedTranslatedSubtitles() {
+        val episodeId = currentEpisode.value?.id ?: return
+        val savedFiles = SubtitleTranslator.getSavedTranslatedForEpisode(activity, episodeId)
+        savedFiles.forEach { file ->
+            MPVLib.command(arrayOf("sub-add", file.absolutePath, "auto", file.nameWithoutExtension))
+        }
+    }
+
     fun translateExternalSubtitle(uri: Uri, targetLang: String) {
         if (_isTranslatingSubtitles.value) return
         Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().set(targetLang)
+        val episodeId = currentEpisode.value?.id
         viewModelScope.launchIO {
             _isTranslatingSubtitles.value = true
             _translationProgress.value = 0 to 0
@@ -608,11 +617,13 @@ class PlayerViewModel @JvmOverloads constructor(
                     client = Injekt.get<NetworkHelper>().client,
                     uri = uri,
                     targetLang = targetLang,
+                    episodeId = episodeId,
                     onProgress = { done, total -> _translationProgress.value = done to total },
                 )
                 withUIContext {
                     MPVLib.command(arrayOf("sub-add", result.file.absolutePath, "select", result.displayName))
-                    activity.toast("Translated subtitle loaded: ${result.displayName}")
+                    val savedMsg = result.exportedLocation?.let { "\nSaved to $it" } ?: ""
+                    activity.toast("Translated subtitle loaded: ${result.displayName}$savedMsg")
                 }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to translate external subtitle" }
@@ -628,21 +639,33 @@ class PlayerViewModel @JvmOverloads constructor(
     fun translateSourceSubtitle(track: Track, targetLang: String) {
         if (_isTranslatingSubtitles.value) return
         Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().set(targetLang)
+        val networkHelper = Injekt.get<NetworkHelper>()
+        val httpSource = currentSource.value as? AnimeHttpSource
+        val client = httpSource?.client ?: networkHelper.client
+        val videoHeaders = currentVideo.value?.headers
+        val sourceHeaders = httpSource?.headers
+        val defaultUa = networkHelper.defaultUserAgentProvider()
+        val episodeId = currentEpisode.value?.id
         viewModelScope.launchIO {
             _isTranslatingSubtitles.value = true
             _translationProgress.value = 0 to 0
             try {
                 val result = SubtitleTranslator.translateFromUrl(
                     context = activity,
-                    client = Injekt.get<NetworkHelper>().client,
+                    client = client,
                     url = track.url,
                     label = track.lang,
                     targetLang = targetLang,
+                    headers = videoHeaders,
+                    sourceHeaders = sourceHeaders,
+                    defaultUserAgent = defaultUa,
+                    episodeId = episodeId,
                     onProgress = { done, total -> _translationProgress.value = done to total },
                 )
                 withUIContext {
                     MPVLib.command(arrayOf("sub-add", result.file.absolutePath, "select", result.displayName))
-                    activity.toast("Translated subtitle loaded: ${result.displayName}")
+                    val savedMsg = result.exportedLocation?.let { "\nSaved to $it" } ?: ""
+                    activity.toast("Translated subtitle loaded: ${result.displayName}$savedMsg")
                 }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to translate source subtitle" }

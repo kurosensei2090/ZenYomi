@@ -1,12 +1,17 @@
 package eu.kanade.tachiyomi.ui.player.utils
 
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -62,6 +67,7 @@ object SubtitleTranslator {
         val file: File,
         val displayName: String,
         val format: SubtitleFormat,
+        val exportedLocation: String? = null,
     )
 
     fun decodeSubtitleToUtf8(rawBytes: ByteArray): ByteArray {
@@ -109,6 +115,7 @@ object SubtitleTranslator {
         client: OkHttpClient,
         uri: Uri,
         targetLang: String,
+        episodeId: Long? = null,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): TranslatedSubtitleResult = withContext(Dispatchers.IO) {
         var displayName = "Subtitle"
@@ -121,7 +128,7 @@ object SubtitleTranslator {
         }
         val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IllegalStateException("Unable to read subtitle file")
-        translateBytes(context, client, rawBytes, displayName, targetLang, onProgress)
+        translateBytes(context, client, rawBytes, displayName, targetLang, episodeId, onProgress)
     }
 
     suspend fun translateFromUrl(
@@ -130,17 +137,89 @@ object SubtitleTranslator {
         url: String,
         label: String,
         targetLang: String,
+        headers: Headers? = null,
+        sourceHeaders: Headers? = null,
+        defaultUserAgent: String? = null,
+        episodeId: Long? = null,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): TranslatedSubtitleResult = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(url).build()
-        val rawBytes = client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IllegalStateException("Failed to download subtitle (HTTP ${response.code})")
+        val rawBytes = if (url.startsWith("file://") || url.startsWith("content://")) {
+            val uri = Uri.parse(url)
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: File(uri.path ?: "").takeIf { it.exists() }?.readBytes()
+                ?: throw IllegalStateException("Unable to read subtitle file")
+        } else {
+            val requestBuilder = Request.Builder().url(url)
+            sourceHeaders?.forEach { (k, v) -> requestBuilder.header(k, v) }
+            headers?.forEach { (k, v) -> requestBuilder.header(k, v) }
+            val hasUa = headers?.get("User-Agent") != null || sourceHeaders?.get("User-Agent") != null
+            if (!hasUa && !defaultUserAgent.isNullOrBlank()) {
+                requestBuilder.header("User-Agent", defaultUserAgent)
             }
-            response.body.bytes()
+            client.newCall(requestBuilder.build()).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Failed to download subtitle (HTTP ${response.code})")
+                }
+                response.body.bytes()
+            }
         }
         val nameHint = label.ifBlank { url.substringAfterLast('/').substringBefore('?').ifBlank { "Subtitle" } }
-        translateBytes(context, client, rawBytes, nameHint, targetLang, onProgress)
+        translateBytes(context, client, rawBytes, nameHint, targetLang, episodeId, onProgress)
+    }
+
+    fun getSavedTranslatedForEpisode(context: Context, episodeId: Long): List<File> {
+        if (episodeId <= 0L) return emptyList()
+        val epDir = File(context.filesDir, "translated_subtitles/ep_$episodeId")
+        if (!epDir.exists() || !epDir.isDirectory) return emptyList()
+        return epDir.listFiles()
+            ?.filter { it.isFile && it.length() > 0L }
+            ?.sortedBy { it.lastModified() }
+            .orEmpty()
+    }
+
+    private fun saveForEpisode(context: Context, episodeId: Long?, sourceFile: File, displayTitle: String, ext: String): File {
+        if (episodeId == null || episodeId <= 0L) return sourceFile
+        val epDir = File(context.filesDir, "translated_subtitles/ep_$episodeId").apply { mkdirs() }
+        val safeTitle = displayTitle.replace(Regex("[^a-zA-Z0-9._\\-\\[\\] ]"), "_").take(80).trim()
+        val epFile = File(epDir, "$safeTitle.$ext")
+        sourceFile.copyTo(epFile, overwrite = true)
+        return epFile
+    }
+
+    private fun exportToDownloads(context: Context, sourceFile: File, displayTitle: String, ext: String): String? {
+        return try {
+            val safeTitle = displayTitle.replace(Regex("[^a-zA-Z0-9._\\-\\[\\] ]"), "_").take(80).trim()
+            val fileName = "$safeTitle.$ext"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = context.contentResolver
+                val relativePath = Environment.DIRECTORY_DOWNLOADS + "/ZenYomi/Subtitles"
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+                resolver.openOutputStream(itemUri)?.use { out ->
+                    sourceFile.inputStream().use { input -> input.copyTo(out) }
+                }
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(itemUri, values, null, null)
+                "Downloads/ZenYomi/Subtitles/$fileName"
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "ZenYomi/Subtitles",
+                ).apply { mkdirs() }
+                val dest = File(dir, fileName)
+                sourceFile.copyTo(dest, overwrite = true)
+                "Downloads/ZenYomi/Subtitles/$fileName"
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private suspend fun translateBytes(
@@ -149,30 +228,32 @@ object SubtitleTranslator {
         rawBytes: ByteArray,
         sourceName: String,
         targetLang: String,
+        episodeId: Long?,
         onProgress: (done: Int, total: Int) -> Unit,
     ): TranslatedSubtitleResult {
         val utf8Text = String(decodeSubtitleToUtf8(rawBytes), Charsets.UTF_8)
         val format = detectFormat(sourceName, utf8Text)
 
-        val subCacheDir = File(context.cacheDir, "subtitles").apply { mkdirs() }
+        val subCacheDir = File(context.filesDir, "translated_subtitles/cache").apply { mkdirs() }
         val hash = sha256Short(rawBytes)
         val safeBase = sourceName.substringBeforeLast('.').replace(Regex("[^a-zA-Z0-9._-]"), "_").take(40)
         val cachedFile = File(subCacheDir, "translated_${hash}_${targetLang}_${safeBase}.${format.ext}")
         val displayTitle = "${sourceName.substringBeforeLast('.')} [$targetLang]"
 
-        if (cachedFile.exists() && cachedFile.length() > 0L) {
+        if (!cachedFile.exists() || cachedFile.length() == 0L) {
+            val translatedText = when (format) {
+                SubtitleFormat.SRT -> translateSrtOrVtt(client, utf8Text, isVtt = false, targetLang, onProgress)
+                SubtitleFormat.VTT -> translateSrtOrVtt(client, utf8Text, isVtt = true, targetLang, onProgress)
+                SubtitleFormat.ASS -> translateAss(client, utf8Text, targetLang, onProgress)
+            }
+            cachedFile.writeText(translatedText, Charsets.UTF_8)
+        } else {
             onProgress(1, 1)
-            return TranslatedSubtitleResult(cachedFile, displayTitle, format)
         }
 
-        val translatedText = when (format) {
-            SubtitleFormat.SRT -> translateSrtOrVtt(client, utf8Text, isVtt = false, targetLang, onProgress)
-            SubtitleFormat.VTT -> translateSrtOrVtt(client, utf8Text, isVtt = true, targetLang, onProgress)
-            SubtitleFormat.ASS -> translateAss(client, utf8Text, targetLang, onProgress)
-        }
-
-        cachedFile.writeText(translatedText, Charsets.UTF_8)
-        return TranslatedSubtitleResult(cachedFile, displayTitle, format)
+        val episodeFile = saveForEpisode(context, episodeId, cachedFile, displayTitle, format.ext)
+        val exportedLocation = exportToDownloads(context, episodeFile, displayTitle, format.ext)
+        return TranslatedSubtitleResult(episodeFile, displayTitle, format, exportedLocation)
     }
 
     private suspend fun translateSrtOrVtt(

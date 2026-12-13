@@ -144,6 +144,7 @@ import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.extension.anime.cloudstream.CloudStreamAnimeSource
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
@@ -688,6 +689,29 @@ class ExoPlayerActivity : BaseActivity() {
             allSubtitleConfigs.addAll(externalSubtitleConfigs)
         }
 
+        // Auto-attach saved translated subtitles for this episode
+        val savedEpId = currentEpisode?.id ?: episodeId
+        val existingUris = allSubtitleConfigs.map { it.uri }.toSet()
+        for (savedFile in SubtitleTranslator.getSavedTranslatedForEpisode(this, savedEpId)) {
+            val savedUri = Uri.fromFile(savedFile)
+            if (savedUri in existingUris) continue
+            val ext = savedFile.extension.lowercase()
+            val mimeType = when (ext) {
+                "vtt" -> MimeTypes.TEXT_VTT
+                "ass", "ssa" -> MimeTypes.TEXT_SSA
+                else -> MimeTypes.APPLICATION_SUBRIP
+            }
+            allSubtitleConfigs.add(
+                MediaItem.SubtitleConfiguration.Builder(savedUri)
+                    .setId(savedFile.nameWithoutExtension)
+                    .setMimeType(mimeType)
+                    .setLabel(savedFile.nameWithoutExtension)
+                    .setLanguage("und")
+                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                    .build(),
+            )
+        }
+
         // Build main video media item with all subtitles attached
         val mediaItem = MediaItem.Builder()
             .setUri(video.videoUrl)
@@ -834,6 +858,7 @@ class ExoPlayerActivity : BaseActivity() {
     private fun translateExternalSubtitle(uri: Uri, targetLang: String) {
         if (isTranslatingSubtitlesState.value) return
         Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().set(targetLang)
+        val epId = currentEpisode?.id ?: episodeId
         lifecycleScope.launch {
             isTranslatingSubtitlesState.value = true
             translationProgressState.value = 0 to 0
@@ -843,9 +868,11 @@ class ExoPlayerActivity : BaseActivity() {
                     client = Injekt.get<NetworkHelper>().client,
                     uri = uri,
                     targetLang = targetLang,
+                    episodeId = epId,
                     onProgress = { done, total -> translationProgressState.value = done to total },
                 )
                 addExternalSubtitle(Uri.fromFile(result.file))
+                result.exportedLocation?.let { toast("Saved to $it") }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to translate external subtitle" }
                 toast("Translation failed: ${e.message}")
@@ -858,19 +885,30 @@ class ExoPlayerActivity : BaseActivity() {
     private fun translateSourceSubtitle(track: Track, targetLang: String) {
         if (isTranslatingSubtitlesState.value) return
         Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().set(targetLang)
+        val httpSource = currentAnime?.let { sourceManager.get(it.source) } as? AnimeHttpSource
+        val client = httpSource?.client ?: networkHelper.client
+        val videoHeaders = currentVideo?.headers
+        val sourceHeaders = httpSource?.headers
+        val defaultUa = networkHelper.defaultUserAgentProvider()
+        val epId = currentEpisode?.id ?: episodeId
         lifecycleScope.launch {
             isTranslatingSubtitlesState.value = true
             translationProgressState.value = 0 to 0
             try {
                 val result = SubtitleTranslator.translateFromUrl(
                     context = this@ExoPlayerActivity,
-                    client = Injekt.get<NetworkHelper>().client,
+                    client = client,
                     url = track.url,
                     label = track.lang,
                     targetLang = targetLang,
+                    headers = videoHeaders,
+                    sourceHeaders = sourceHeaders,
+                    defaultUserAgent = defaultUa,
+                    episodeId = epId,
                     onProgress = { done, total -> translationProgressState.value = done to total },
                 )
                 addExternalSubtitle(Uri.fromFile(result.file))
+                result.exportedLocation?.let { toast("Saved to $it") }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to translate source subtitle" }
                 toast("Translation failed: ${e.message}")
