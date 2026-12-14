@@ -2,12 +2,22 @@ package eu.kanade.presentation.more.settings.screen.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
+import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.coroutines.launch
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
@@ -24,6 +34,10 @@ object PlayerSettingsSubtitleScreen : SearchableSettings {
     @Composable
     override fun getPreferences(): List<Preference> {
         val subtitlePreferences = remember { Injekt.get<SubtitlePreferences>() }
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var testStatus by remember { mutableStateOf("Tap to verify your Gemini / OpenAI API key and model") }
+        var isTesting by remember { mutableStateOf(false) }
 
         val langPref = subtitlePreferences.preferredSubLanguages()
         val whitelist = subtitlePreferences.subtitleWhitelist()
@@ -102,6 +116,29 @@ object PlayerSettingsSubtitleScreen : SearchableSettings {
                         preference = subtitlePreferences.subtitleTranslationModel(),
                         dialogSubtitle = "Optional custom model name. Defaults to gemini-2.0-flash (Gemini) or gpt-4o-mini (OpenAI).",
                         title = "AI Model Name (Optional)",
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = "Test AI API Key",
+                        subtitle = testStatus,
+                        onClick = {
+                            if (isTesting) return@TextPreference
+                            isTesting = true
+                            testStatus = "Testing API key..."
+                            scope.launch {
+                                val res = SubtitleTranslator.testAiConnection(
+                                    client = Injekt.get<NetworkHelper>().client,
+                                    provider = subtitlePreferences.subtitleTranslationProvider().get(),
+                                    apiKey = subtitlePreferences.subtitleTranslationApiKey().get(),
+                                    model = subtitlePreferences.subtitleTranslationModel().get(),
+                                )
+                                val msg = res.getOrElse { "Failed: ${it.message}" }
+                                withUIContext {
+                                    testStatus = msg
+                                    isTesting = false
+                                    context.toast(msg)
+                                }
+                            }
+                        },
                     ),
                 ),
             ),

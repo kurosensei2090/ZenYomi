@@ -255,3 +255,52 @@ private fun LanguageOptionRow(
         )
     }
 }
+
+@Composable
+fun TranslationEngineDialog(
+    currentProvider: String,
+    hasApiKey: Boolean,
+    onSelectProvider: (String) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val options = listOf(
+        "google" to "Google Translate (Free, No Key)",
+        "gemini" to if (hasApiKey) "Google Gemini (Natural AI)" else "Google Gemini (Needs API Key in Settings)",
+        "openai" to if (hasApiKey) "OpenAI-Compatible (Natural AI)" else "OpenAI-Compatible (Needs API Key in Settings)",
+    )
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text("Translation Engine") },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                options.forEach { (id, label) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onSelectProvider(id)
+                                onDismissRequest()
+                            }
+                            .padding(vertical = 6.dp),
+                    ) {
+                        RadioButton(
+                            selected = currentProvider == id,
+                            onClick = {
+                                onSelectProvider(id)
+                                onDismissRequest()
+                            },
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(MR.strings.action_cancel))
+            }
+        },
+    )
+}

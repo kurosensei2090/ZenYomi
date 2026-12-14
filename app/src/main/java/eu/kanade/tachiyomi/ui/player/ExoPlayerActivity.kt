@@ -20,6 +20,7 @@ import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadJob
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.ui.player.controls.components.PlayerLoadingStatusBadge
 import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.SubtitleTranslateDialog
+import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.TranslationEngineDialog
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
@@ -1483,6 +1484,7 @@ class ExoPlayerActivity : BaseActivity() {
         var showTracksDialog by remember { mutableStateOf(false) }
         var showTranslateFileDialog by remember { mutableStateOf(false) }
         var showTranslateSourceDialog by remember { mutableStateOf(false) }
+        var showEngineDialog by remember { mutableStateOf(false) }
 
         var is2xSpeedActive by remember { mutableStateOf(false) }
         var brightnessOverlay by remember { mutableStateOf<Float?>(null) }
@@ -2573,6 +2575,16 @@ class ExoPlayerActivity : BaseActivity() {
                 )
             }
 
+            if (showEngineDialog) {
+                val subPrefs = remember { Injekt.get<SubtitlePreferences>() }
+                TranslationEngineDialog(
+                    currentProvider = subPrefs.subtitleTranslationProvider().get(),
+                    hasApiKey = subPrefs.subtitleTranslationApiKey().get().isNotBlank(),
+                    onSelectProvider = { subPrefs.subtitleTranslationProvider().set(it) },
+                    onDismissRequest = { showEngineDialog = false },
+                )
+            }
+
             if (showTracksDialog) {
                 AlertDialog(
                     onDismissRequest = { showTracksDialog = false },
@@ -2677,6 +2689,34 @@ class ExoPlayerActivity : BaseActivity() {
                                             fontWeight = FontWeight.Medium,
                                         )
                                     }
+                                }
+                            }
+                            item {
+                                val engineName = when (Injekt.get<SubtitlePreferences>().subtitleTranslationProvider().get()) {
+                                    "gemini" -> "Google Gemini"
+                                    "openai" -> "OpenAI-Compatible"
+                                    else -> "Google Translate (Free)"
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showEngineDialog = true }
+                                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Translate,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "Translation Engine: $engineName",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
                                 }
                             }
                             val epIdForClear = currentEpisode?.id ?: episodeId

@@ -577,6 +577,32 @@ object SubtitleTranslator {
         return results
     }
 
+    suspend fun testAiConnection(
+        client: OkHttpClient,
+        provider: String,
+        apiKey: String,
+        model: String,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val trimmedKey = apiKey.trim()
+            if (provider == "google") {
+                throw IllegalStateException("Select Google Gemini or OpenAI-Compatible as Translation Engine first.")
+            }
+            if (trimmedKey.isBlank()) {
+                throw IllegalStateException("Please enter an AI API Key first.")
+            }
+            val effectiveModel = model.trim().ifBlank {
+                if (provider == "gemini") "gemini-2.0-flash" else "gpt-4o-mini"
+            }
+            if (provider == "gemini") {
+                requestGeminiTranslate(client, listOf("Hello"), "ar", trimmedKey, effectiveModel)
+            } else {
+                requestOpenAiTranslate(client, listOf("Hello"), "ar", trimmedKey, effectiveModel)
+            }
+            "API key is working! ($effectiveModel)"
+        }
+    }
+
     private fun buildAiPrompt(batch: List<String>, targetLang: String): String {
         val langName = SUPPORTED_LANGUAGES.firstOrNull { it.code == targetLang }?.displayName ?: targetLang
         val inputJson = JSONArray(batch).toString()

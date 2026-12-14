@@ -53,10 +53,15 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel.VideoTrack
 import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.SubtitleTranslateDialog
+import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.TranslationEngineDialog
+import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import kotlinx.collections.immutable.ImmutableList
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 @Composable
 fun SubtitlesSheet(
@@ -79,7 +84,20 @@ fun SubtitlesSheet(
 ) {
     var showTranslateFileDialog by remember { mutableStateOf(false) }
     var showTranslateSourceDialog by remember { mutableStateOf(false) }
+    var showEngineDialog by remember { mutableStateOf(false) }
     var pendingTargetLang by remember { mutableStateOf(initialTranslateLang) }
+    val subtitlePreferences = remember { Injekt.get<SubtitlePreferences>() }
+    val currentProvider by subtitlePreferences.subtitleTranslationProvider().collectAsState()
+    val apiKey by subtitlePreferences.subtitleTranslationApiKey().collectAsState()
+
+    if (showEngineDialog) {
+        TranslationEngineDialog(
+            currentProvider = currentProvider,
+            hasApiKey = apiKey.isNotBlank(),
+            onSelectProvider = { subtitlePreferences.subtitleTranslationProvider().set(it) },
+            onDismissRequest = { showEngineDialog = false },
+        )
+    }
 
     val translateFilePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -142,6 +160,20 @@ fun SubtitlesSheet(
                         ) {
                             Icon(imageVector = Icons.Default.MoreTime, contentDescription = null)
                             Text(text = stringResource(AYMR.strings.player_sheets_track_delay))
+                        }
+                    }
+                    TextButton(onClick = { showEngineDialog = true }) {
+                        val engineName = when (currentProvider) {
+                            "gemini" -> "Gemini"
+                            "openai" -> "OpenAI"
+                            else -> "Google"
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                        ) {
+                            Icon(imageVector = Icons.Outlined.Translate, contentDescription = null)
+                            Text(text = engineName)
                         }
                     }
                 },
