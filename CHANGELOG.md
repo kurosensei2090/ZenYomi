@@ -48,7 +48,7 @@ ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for land
 
 | Build | Commit | Description |
 |---|---|---|
-| **Build 126** | `pending` | Move all subtitle translator actions into a single **Translate** menu button in the MPV Subtitles sheet header (Issue #86) |
+| **Build 126** | `d826c9d` | Move all subtitle translator actions into a single **Translate** menu button in the MPV Subtitles sheet header (Issue #86) |
 | **Build 125** | `8b115fe` | Harden TorrServer startup/error handling in MPV and add TorrServer `magnet:`/`.torrent` playback support to ExoPlayer (Issue #83) |
 | **Build 124** | `f34b4b2` | Fix MPV resume from `last_second_seen`, add 10s periodic progress auto-save in ExoPlayer, and reset `isReplacingStream` on `MPV_EVENT_IDLE` (Issue #87) |
 | **Build 123** | `cf66c4f` | Add in-player Translation Engine selector (MPV + ExoPlayer) and Test AI API Key button in Subtitle Settings (Issue #86) |
