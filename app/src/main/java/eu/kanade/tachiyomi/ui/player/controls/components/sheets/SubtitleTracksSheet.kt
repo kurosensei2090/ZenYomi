@@ -32,9 +32,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -82,6 +84,7 @@ fun SubtitlesSheet(
     hasSavedTranslations: Boolean = false,
     onClearSavedTranslations: () -> Unit = {},
 ) {
+    var showTranslatorMenu by remember { mutableStateOf(false) }
     var showTranslateFileDialog by remember { mutableStateOf(false) }
     var showTranslateSourceDialog by remember { mutableStateOf(false) }
     var showEngineDialog by remember { mutableStateOf(false) }
@@ -89,6 +92,88 @@ fun SubtitlesSheet(
     val subtitlePreferences = remember { Injekt.get<SubtitlePreferences>() }
     val currentProvider by subtitlePreferences.subtitleTranslationProvider().collectAsState()
     val apiKey by subtitlePreferences.subtitleTranslationApiKey().collectAsState()
+
+    val engineName = when (currentProvider) {
+        "gemini" -> "Gemini"
+        "openai" -> "OpenAI"
+        else -> "Google"
+    }
+
+    if (showTranslatorMenu) {
+        AlertDialog(
+            onDismissRequest = { showTranslatorMenu = false },
+            title = { Text("Subtitle Translator") },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showTranslatorMenu = false
+                                showEngineDialog = true
+                            }
+                            .height(48.dp),
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(imageVector = Icons.Outlined.Translate, contentDescription = null)
+                        Text(text = "Engine: $engineName")
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !isTranslating) {
+                                showTranslatorMenu = false
+                                showTranslateFileDialog = true
+                            }
+                            .height(48.dp),
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
+                        Text(text = "Translate external subtitle...")
+                    }
+                    if (sourceTracks.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !isTranslating) {
+                                    showTranslatorMenu = false
+                                    showTranslateSourceDialog = true
+                                }
+                                .height(48.dp),
+                            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(imageVector = Icons.Outlined.Translate, contentDescription = null)
+                            Text(text = "Translate source subtitle...")
+                        }
+                    }
+                    if (hasSavedTranslations) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !isTranslating) {
+                                    showTranslatorMenu = false
+                                    onClearSavedTranslations()
+                                }
+                            .height(48.dp),
+                            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(imageVector = Icons.Outlined.DeleteOutline, contentDescription = null)
+                            Text(text = "Clear saved translations")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTranslatorMenu = false }) {
+                    Text(text = "Close")
+                }
+            },
+        )
+    }
 
     if (showEngineDialog) {
         TranslationEngineDialog(
@@ -162,18 +247,13 @@ fun SubtitlesSheet(
                             Text(text = stringResource(AYMR.strings.player_sheets_track_delay))
                         }
                     }
-                    TextButton(onClick = { showEngineDialog = true }) {
-                        val engineName = when (currentProvider) {
-                            "gemini" -> "Gemini"
-                            "openai" -> "OpenAI"
-                            else -> "Google"
-                        }
+                    TextButton(onClick = { showTranslatorMenu = true }) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
                         ) {
                             Icon(imageVector = Icons.Outlined.Translate, contentDescription = null)
-                            Text(text = engineName)
+                            Text(text = "Translate ($engineName)")
                         }
                     }
                 },
@@ -182,58 +262,6 @@ fun SubtitlesSheet(
                 title = stringResource(AYMR.strings.player_sheets_add_ext_sub),
                 onClick = onAddSubtitle,
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !isTranslating) { showTranslateFileDialog = true }
-                    .height(48.dp)
-                    .padding(horizontal = MaterialTheme.padding.medium),
-                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Translate,
-                    contentDescription = null,
-                    modifier = Modifier.size(28.dp),
-                )
-                Text(text = "Translate external subtitle...")
-            }
-            if (sourceTracks.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !isTranslating) { showTranslateSourceDialog = true }
-                        .height(48.dp)
-                        .padding(horizontal = MaterialTheme.padding.medium),
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Translate,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                    )
-                    Text(text = "Translate source subtitle...")
-                }
-            }
-            if (hasSavedTranslations) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !isTranslating) { onClearSavedTranslations() }
-                        .height(48.dp)
-                        .padding(horizontal = MaterialTheme.padding.medium),
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                    )
-                    Text(text = "Clear saved translations")
-                }
-            }
         },
         track = { track ->
             SubtitleTrackRow(
