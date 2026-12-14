@@ -343,14 +343,23 @@ object SubtitleTranslator {
 
         if (spans.isEmpty()) return normalized
 
-        val htmlTagRegex = Regex("""</?(?:i|b|u|font[^>]*|span[^>]*)>""", RegexOption.IGNORE_CASE)
+        val htmlTagRegex = Regex(
+            """</?(?:i|b|u|font[^>]*|span[^>]*|c(?:\.[^>]*)?|v(?:\s+[^>]*)?|lang(?:\s+[^>]*)?|ruby|rt)>""",
+            RegexOption.IGNORE_CASE,
+        )
+        val assOverrideRegex = Regex("""\{\\[^}]*\}""")
+        val assAlignRegex = Regex("""^(\{\\an\d\})""")
         val wasItalic = spans.map {
             val trimmed = it.text.trim()
             trimmed.startsWith("<i>", ignoreCase = true) && trimmed.endsWith("</i>", ignoreCase = true)
         }
+        val leadingAligns = spans.map { span ->
+            assAlignRegex.find(span.text.trimStart())?.groupValues?.getOrNull(1).orEmpty()
+        }
         val cleanInputs = spans.map { span ->
             span.text
                 .replace(htmlTagRegex, "")
+                .replace(assOverrideRegex, "")
                 .replace(Regex("""\s*\n\s*"""), " ")
                 .trim()
         }
@@ -369,8 +378,9 @@ object SubtitleTranslator {
                 out.append(lines[lineCursor]).append('\n')
                 lineCursor++
             }
-            val translated = translatedList[idx].trim()
-            val formatted = if (wasItalic[idx]) "<i>$translated</i>" else translated
+            val translated = formatTranslatedCue(translatedList[idx].trim(), targetLang)
+            val aligned = leadingAligns[idx] + translated
+            val formatted = if (wasItalic[idx]) "<i>$aligned</i>" else aligned
             out.append(formatted).append('\n')
             lineCursor = span.endLineExclusive
         }
@@ -453,7 +463,7 @@ object SubtitleTranslator {
                 val orig = seg.tokens[tokIdx]
                 val leadingSpace = if (orig.startsWith(" ")) " " else ""
                 val trailingSpace = if (orig.endsWith(" ")) " " else ""
-                val translated = translatedPieces[pieceCursor++].trim()
+                val translated = formatTranslatedCue(translatedPieces[pieceCursor++].trim(), targetLang)
                 mutableTokens[tokIdx] = "$leadingSpace$translated$trailingSpace"
             }
             lines[seg.lineIndex] = seg.prefix + mutableTokens.joinToString("")
@@ -461,56 +471,27 @@ object SubtitleTranslator {
         return lines.joinToString("\n")
     }
 
-    private data class MergedGroup(
-        val indices: List<Int>,
-        val mergedText: String,
+    private val NON_LATIN_TARGET_LANGS = setOf(
+        "ar", "fa", "ur", "ru", "uk", "ja", "ko", "zh-CN", "zh-TW", "hi", "bn", "th",
     )
 
-    private fun buildMergedSentenceGroups(items: List<String>): List<MergedGroup> {
-        val groups = mutableListOf<MergedGroup>()
-        val endPunct = setOf('.', '!', '?', '…', '。', '！', '？', '"', '\'', ')', ']', '♪', '~')
-        var i = 0
-        while (i < items.size) {
-            val indices = mutableListOf(i)
-            val sb = StringBuilder(items[i].replace("\n", " ").trim())
-            while (i + 1 < items.size && indices.size < 3 && sb.length < 280) {
-                val cur = sb.toString().trimEnd()
-                val next = items[i + 1].replace("\n", " ").trim()
-                if (cur.isEmpty() || next.isEmpty()) break
-                if (cur.last() in endPunct) break
-                if (next.startsWith("-") || next.startsWith("–") || next.startsWith("[") || next.startsWith("(") || next.startsWith("♪")) break
-                i++
-                indices.add(i)
-                sb.append(' ').append(next)
-            }
-            groups.add(MergedGroup(indices, sb.toString()))
-            i++
+    private val RTL_TARGET_LANGS = setOf("ar", "fa", "ur")
+
+    private val LATIN_WORD_REGEX = Regex("""\b[A-Za-z]{2,}\b""")
+
+    private fun formatTranslatedCue(text: String, targetLang: String): String {
+        if (text.isBlank()) return text
+        if (targetLang !in RTL_TARGET_LANGS) return text
+        return text.split("\n").joinToString("\n") { line ->
+            val trimmed = line.trimStart()
+            if (trimmed.isEmpty() || trimmed.startsWith('\u200F')) line else "\u200F$line"
         }
-        return groups
     }
 
-    private fun splitTranslatedProportionally(translated: String, origLengths: List<Int>): List<String> {
-        if (origLengths.size <= 1) return listOf(translated)
-        val words = translated.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
-        if (words.size < origLengths.size) {
-            return List(origLengths.size) { idx -> if (idx == 0) translated else "" }
-        }
-        val totalOrig = origLengths.sum().coerceAtLeast(1)
-        val result = mutableListOf<String>()
-        var wordCursor = 0
-        for (g in origLengths.indices) {
-            if (g == origLengths.lastIndex) {
-                result.add(words.subList(wordCursor, words.size).joinToString(" "))
-            } else {
-                val remainingGroups = origLengths.size - g - 1
-                val targetWords = ((words.size.toDouble() * origLengths[g]) / totalOrig).toInt().coerceAtLeast(1)
-                val maxAllowed = (words.size - wordCursor - remainingGroups).coerceAtLeast(1)
-                val takeCount = targetWords.coerceAtMost(maxAllowed)
-                result.add(words.subList(wordCursor, wordCursor + takeCount).joinToString(" "))
-                wordCursor += takeCount
-            }
-        }
-        return result
+    private fun needsUntranslatedWordRetry(original: String, translated: String, targetLang: String): Boolean {
+        if (targetLang !in NON_LATIN_TARGET_LANGS) return false
+        if (original.isBlank() || translated.isBlank()) return false
+        return LATIN_WORD_REGEX.containsMatchIn(translated)
     }
 
     private suspend fun translateBatchStrings(
@@ -528,53 +509,92 @@ object SubtitleTranslator {
         val apiKey = prefs.subtitleTranslationApiKey().get().trim()
         val customModel = prefs.subtitleTranslationModel().get().trim()
         val useAi = apiKey.isNotBlank() && (provider == "gemini" || provider == "openai")
+        val normalizedItems = items.map { it.replace("\n", " ").trim() }
 
-        val groups = buildMergedSentenceGroups(items)
-        val groupTexts = groups.map { it.mergedText }
-
-        var gIdx = 0
-        var doneCues = 0
-        while (gIdx < groups.size) {
+        var idx = 0
+        while (idx < total) {
             currentCoroutineContext().ensureActive()
             val batch = mutableListOf<String>()
             var charCount = 0
-            val maxBatch = if (useAi) 25 else 30
-            while (gIdx + batch.size < groups.size && batch.size < maxBatch) {
-                val candidate = groupTexts[gIdx + batch.size]
-                if (batch.isNotEmpty() && charCount + candidate.length > 2600) break
+            val maxBatch = if (useAi) 20 else 20
+            while (idx + batch.size < total && batch.size < maxBatch) {
+                val candidate = normalizedItems[idx + batch.size]
+                if (batch.isNotEmpty() && charCount + candidate.length > 2200) break
                 batch.add(candidate)
                 charCount += candidate.length + 1
             }
 
             val translatedBatch = if (useAi) {
-                runCatching {
-                    if (provider == "gemini") {
-                        requestGeminiTranslate(client, batch, targetLang, apiKey, customModel.ifBlank { "gemini-2.0-flash" })
-                    } else {
-                        requestOpenAiTranslate(client, batch, targetLang, apiKey, customModel.ifBlank { "gpt-4o-mini" })
-                    }
-                }.getOrElse {
-                    translateChunkWithFallback(client, batch, targetLang)
-                }
+                translateAiChunkWithRetry(
+                    client = client,
+                    provider = provider,
+                    batch = batch,
+                    targetLang = targetLang,
+                    apiKey = apiKey,
+                    customModel = customModel,
+                )
             } else {
                 translateChunkWithFallback(client, batch, targetLang)
             }
 
             for (k in translatedBatch.indices) {
-                val grp = groups[gIdx + k]
-                val splitPieces = splitTranslatedProportionally(
-                    translatedBatch[k],
-                    grp.indices.map { items[it].length.coerceAtLeast(1) },
-                )
-                for ((offset, origIdx) in grp.indices.withIndex()) {
-                    results[origIdx] = splitPieces[offset]
+                val origText = normalizedItems[idx + k]
+                var candidate = translatedBatch[k]
+                if (needsUntranslatedWordRetry(origText, candidate, targetLang)) {
+                    val retried = runCatching {
+                        if (useAi) {
+                            translateAiChunkWithRetry(
+                                client = client,
+                                provider = provider,
+                                batch = listOf(origText),
+                                targetLang = targetLang,
+                                apiKey = apiKey,
+                                customModel = customModel,
+                            ).firstOrNull()
+                        } else {
+                            requestGoogleTranslateSingle(client, origText, targetLang)
+                        }
+                    }.getOrNull()
+                    if (!retried.isNullOrBlank() && !LATIN_WORD_REGEX.containsMatchIn(retried)) {
+                        candidate = retried
+                    }
                 }
-                doneCues += grp.indices.size
+                results[idx + k] = candidate
             }
-            gIdx += batch.size
-            onProgress(doneCues.coerceAtMost(total), total)
+            idx += batch.size
+            onProgress(idx.coerceAtMost(total), total)
         }
         return results
+    }
+
+    private suspend fun translateAiChunkWithRetry(
+        client: OkHttpClient,
+        provider: String,
+        batch: List<String>,
+        targetLang: String,
+        apiKey: String,
+        customModel: String,
+    ): List<String> {
+        if (batch.isEmpty()) return emptyList()
+        val effectiveModel = customModel.ifBlank {
+            if (provider == "gemini") "gemini-2.0-flash" else "gpt-4o-mini"
+        }
+        val firstTry = runCatching {
+            if (provider == "gemini") {
+                requestGeminiTranslate(client, batch, targetLang, apiKey, effectiveModel)
+            } else {
+                requestOpenAiTranslate(client, batch, targetLang, apiKey, effectiveModel)
+            }
+        }
+        if (firstTry.isSuccess) return firstTry.getOrThrow()
+
+        // Split larger AI batches before falling back to Google Translate so one misaligned response doesn't drop a whole batch.
+        if (batch.size > 5) {
+            val mid = batch.size / 2
+            return translateAiChunkWithRetry(client, provider, batch.subList(0, mid), targetLang, apiKey, customModel) +
+                translateAiChunkWithRetry(client, provider, batch.subList(mid, batch.size), targetLang, apiKey, customModel)
+        }
+        return translateChunkWithFallback(client, batch, targetLang)
     }
 
     suspend fun testAiConnection(
@@ -606,17 +626,23 @@ object SubtitleTranslator {
     private fun buildAiPrompt(batch: List<String>, targetLang: String): String {
         val langName = SUPPORTED_LANGUAGES.firstOrNull { it.code == targetLang }?.displayName ?: targetLang
         val inputJson = JSONArray(batch).toString()
-        return "Translate the following anime/movie subtitle dialogue lines into natural, idiomatic, conversational $langName. " +
-            "Do NOT translate literally or word-for-word; preserve tone, emotion, and natural phrasing. " +
-            "Return ONLY a valid JSON array of strings with the exact same length (${batch.size}) in the same order.\n\n$inputJson"
+        return "Translate every subtitle dialogue line below into natural, idiomatic, conversational $langName. " +
+            "Translate EVERY word completely into $langName and never leave untranslated source-language words mixed into a translated sentence (except unavoidable proper names). " +
+            "Preserve tone, emotion, and natural phrasing. " +
+            "Return ONLY a valid JSON array of strings with the exact same length (${batch.size}) in the exact same order.\n\n$inputJson"
     }
 
     private fun parseAiJsonArray(text: String, expectedSize: Int): List<String> {
-        val trimmed = text.trim()
+        var trimmed = text.trim()
             .removePrefix("```json")
             .removePrefix("```")
             .removeSuffix("```")
             .trim()
+        val firstBracket = trimmed.indexOf('[')
+        val lastBracket = trimmed.lastIndexOf(']')
+        if (firstBracket != -1 && lastBracket > firstBracket) {
+            trimmed = trimmed.substring(firstBracket, lastBracket + 1)
+        }
         val arr = JSONArray(trimmed)
         if (arr.length() != expectedSize) {
             throw IllegalStateException("AI returned ${arr.length()} lines instead of $expectedSize")
@@ -641,6 +667,13 @@ object SubtitleTranslator {
                         JSONArray().put(JSONObject().put("text", buildAiPrompt(batch, targetLang))),
                     ),
                 ),
+            )
+            put(
+                "generationConfig",
+                JSONObject().apply {
+                    put("temperature", 0.2)
+                    put("responseMimeType", "application/json")
+                },
             )
         }
         val req = Request.Builder()
@@ -704,7 +737,7 @@ object SubtitleTranslator {
     ): List<String> {
         if (batch.isEmpty()) return emptyList()
         if (batch.size == 1) {
-            return listOf(requestGoogleTranslate(client, batch[0], targetLang))
+            return listOf(requestGoogleTranslateSingle(client, batch[0], targetLang))
         }
 
         val joined = batch.joinToString("\n")
@@ -723,18 +756,40 @@ object SubtitleTranslator {
 
         return batch.map { line ->
             currentCoroutineContext().ensureActive()
-            if (line.isBlank()) line else requestGoogleTranslate(client, line, targetLang)
+            if (line.isBlank()) line else requestGoogleTranslateSingle(client, line, targetLang)
         }
+    }
+
+    private fun requestGoogleTranslateSingle(
+        client: OkHttpClient,
+        text: String,
+        targetLang: String,
+    ): String {
+        val autoResult = requestGoogleTranslate(client, text, targetLang, sourceLang = "auto")
+        if (
+            targetLang in NON_LATIN_TARGET_LANGS &&
+            LATIN_WORD_REGEX.containsMatchIn(text) &&
+            LATIN_WORD_REGEX.containsMatchIn(autoResult)
+        ) {
+            val enResult = runCatching {
+                requestGoogleTranslate(client, text, targetLang, sourceLang = "en")
+            }.getOrNull()
+            if (!enResult.isNullOrBlank() && !LATIN_WORD_REGEX.containsMatchIn(enResult)) {
+                return enResult
+            }
+        }
+        return autoResult
     }
 
     private fun requestGoogleTranslate(
         client: OkHttpClient,
         text: String,
         targetLang: String,
+        sourceLang: String = "auto",
     ): String {
         if (text.isBlank()) return text
         val encoded = URLEncoder.encode(text, "UTF-8")
-        val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$targetLang&dt=t&q=$encoded"
+        val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=$sourceLang&tl=$targetLang&dt=t&q=$encoded"
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", "Mozilla/5.0")

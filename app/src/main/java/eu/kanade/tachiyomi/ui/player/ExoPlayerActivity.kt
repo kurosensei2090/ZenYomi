@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Typeface
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -19,8 +20,10 @@ import android.view.WindowManager
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadJob
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.ui.player.controls.components.PlayerLoadingStatusBadge
+import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.ExoSubtitleStyleDialog
 import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.SubtitleTranslateDialog
 import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.TranslationEngineDialog
+import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubtitlesBorderStyle
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
@@ -75,6 +78,7 @@ import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.VolumeUp
@@ -141,6 +145,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.SingleSampleMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.PlayerView
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.animesource.model.Hoster
@@ -1506,6 +1511,9 @@ class ExoPlayerActivity : BaseActivity() {
         var showTranslateFileDialog by remember { mutableStateOf(false) }
         var showTranslateSourceDialog by remember { mutableStateOf(false) }
         var showEngineDialog by remember { mutableStateOf(false) }
+        var showSubtitleStyleDialog by remember { mutableStateOf(false) }
+        var subtitleStyleVersion by remember { mutableIntStateOf(0) }
+        val subtitlePrefs = remember { Injekt.get<SubtitlePreferences>() }
 
         var is2xSpeedActive by remember { mutableStateOf(false) }
         var brightnessOverlay by remember { mutableStateOf<Float?>(null) }
@@ -1566,17 +1574,8 @@ class ExoPlayerActivity : BaseActivity() {
                         this.useController = false
                         this.resizeMode = resizeMode
                         this.setBackgroundColor(android.graphics.Color.BLACK)
-                        this.subtitleView?.apply {
-                            val style = CaptionStyleCompat(
-                                android.graphics.Color.WHITE,
-                                android.graphics.Color.TRANSPARENT,
-                                android.graphics.Color.TRANSPARENT,
-                                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                                android.graphics.Color.BLACK,
-                                null,
-                            )
-                            setStyle(style)
-                            setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+                        this.subtitleView?.let { sv ->
+                            applyExoSubtitleStyle(sv, subtitlePrefs)
                         }
                         this@ExoPlayerActivity.playerView = this
                     }
@@ -1584,6 +1583,10 @@ class ExoPlayerActivity : BaseActivity() {
                 update = { pv ->
                     pv.player = player
                     pv.resizeMode = resizeMode
+                    subtitleStyleVersion // Trigger recomposition update when style preferences change
+                    pv.subtitleView?.let { sv ->
+                        applyExoSubtitleStyle(sv, subtitlePrefs)
+                    }
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -2611,6 +2614,13 @@ class ExoPlayerActivity : BaseActivity() {
                 )
             }
 
+            if (showSubtitleStyleDialog) {
+                ExoSubtitleStyleDialog(
+                    onDismissRequest = { showSubtitleStyleDialog = false },
+                    onStyleChanged = { subtitleStyleVersion++ },
+                )
+            }
+
             if (showTracksDialog) {
                 AlertDialog(
                     onDismissRequest = { showTracksDialog = false },
@@ -2626,6 +2636,31 @@ class ExoPlayerActivity : BaseActivity() {
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                                 )
+                            }
+                            item {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            showSubtitleStyleDialog = true
+                                        }
+                                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Tune,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "Subtitle style & position...",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
                             }
                             item {
                                 Row(
@@ -2972,6 +3007,64 @@ class ExoPlayerActivity : BaseActivity() {
                 fontWeight = FontWeight.SemiBold,
             )
         }
+    }
+
+    private fun applyExoSubtitleStyle(
+        subtitleView: SubtitleView,
+        prefs: SubtitlePreferences,
+    ) {
+        val textColor = prefs.textColorSubtitles().get()
+        val borderColor = prefs.borderColorSubtitles().get()
+        val bgColor = prefs.backgroundColorSubtitles().get()
+        val borderStyle = prefs.borderStyleSubtitles().get()
+
+        val baseTypeface = when (prefs.subtitleFont().get().lowercase()) {
+            "serif" -> Typeface.SERIF
+            "monospace" -> Typeface.MONOSPACE
+            else -> Typeface.SANS_SERIF
+        }
+        val styleFlags = when {
+            prefs.boldSubtitles().get() && prefs.italicSubtitles().get() -> Typeface.BOLD_ITALIC
+            prefs.boldSubtitles().get() -> Typeface.BOLD
+            prefs.italicSubtitles().get() -> Typeface.ITALIC
+            else -> Typeface.NORMAL
+        }
+        val typeface = Typeface.create(baseTypeface, styleFlags)
+
+        val effectiveBg = if (borderStyle == SubtitlesBorderStyle.OpaqueBox) {
+            if (bgColor == android.graphics.Color.TRANSPARENT) 0xAA000000.toInt() else bgColor
+        } else {
+            android.graphics.Color.TRANSPARENT
+        }
+        val effectiveWindow = if (borderStyle == SubtitlesBorderStyle.BackgroundBox) {
+            if (bgColor == android.graphics.Color.TRANSPARENT) 0xAA000000.toInt() else bgColor
+        } else {
+            android.graphics.Color.TRANSPARENT
+        }
+        val edgeType = if (borderStyle == SubtitlesBorderStyle.OutlineAndShadow) {
+            CaptionStyleCompat.EDGE_TYPE_OUTLINE
+        } else {
+            CaptionStyleCompat.EDGE_TYPE_NONE
+        }
+
+        subtitleView.setStyle(
+            CaptionStyleCompat(
+                textColor,
+                effectiveBg,
+                effectiveWindow,
+                edgeType,
+                borderColor,
+                typeface,
+            ),
+        )
+
+        val fontSizeSp = (prefs.subtitleFontSize().get() * prefs.subtitleFontScale().get() * 0.35f)
+            .coerceIn(10f, 44f)
+        subtitleView.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
+
+        val pos = prefs.subtitlePos().get().coerceIn(10, 100)
+        val bottomPadding = ((100 - pos) / 100f) * 0.65f + 0.08f
+        subtitleView.setBottomPaddingFraction(bottomPadding)
     }
 
     companion object {
