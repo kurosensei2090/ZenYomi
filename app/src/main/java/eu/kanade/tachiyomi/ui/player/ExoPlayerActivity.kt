@@ -1495,11 +1495,16 @@ class ExoPlayerActivity : BaseActivity() {
 
         // Position tracking ticker
         LaunchedEffect(player, isPlaying) {
+            var ticks = 0
             while (isActive) {
                 player?.let { p ->
                     if (!isScrubbing) {
                         currentPosition = p.currentPosition
                         durationState.longValue = p.duration.coerceAtLeast(0L)
+                    }
+                    if (isPlaying && ++ticks >= 50) {
+                        ticks = 0
+                        saveProgress()
                     }
                 }
                 delay(200)

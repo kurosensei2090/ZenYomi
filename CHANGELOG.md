@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.8] - 2026-12-13
 
-### 🌟 Overview of Release 1.0.8 (Builds 116 – 123)
-ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116), fixes MPV server switching after failures + MovieBox/CDN mid-playback disconnects (#82, Build 117), adds in-app deletion for saved translated subtitles, more natural full-sentence translation, and ASS vector-drawing protection (#80, Build 118), adds cross-cue sentence merging plus optional user-provided Gemini/OpenAI-compatible AI translation for natural, non-literal anime dialogue (#80, Build 119), restores/expands MPV's 16 MB stream buffer, 25s readahead, and persistent HTTP keep-alive connections for smoother server streaming (#83, Build 120), fixes a `NotSerializableException` crash in `PlayerSettingsMainScreen` when saving instance state (#84, Build 121), adds extension untrust / bulk trust-untrust for Aniyomi & Manga extensions plus multi-select bulk uninstall for CloudStream plugins (#85, Build 122), and adds an in-player Translation Engine switcher plus a **Test AI API Key** button in Subtitle Settings (#86, Build 123).
+### 🌟 Overview of Release 1.0.8 (Builds 116 – 124)
+ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116), fixes MPV server switching after failures + MovieBox/CDN mid-playback disconnects (#82, Build 117), adds in-app deletion for saved translated subtitles, more natural full-sentence translation, and ASS vector-drawing protection (#80, Build 118), adds cross-cue sentence merging plus optional user-provided Gemini/OpenAI-compatible AI translation for natural, non-literal anime dialogue (#80, Build 119), restores/expands MPV's 16 MB stream buffer, 25s readahead, and persistent HTTP keep-alive connections for smoother server streaming (#83, Build 120), fixes a `NotSerializableException` crash in `PlayerSettingsMainScreen` when saving instance state (#84, Build 121), adds extension untrust / bulk trust-untrust for Aniyomi & Manga extensions plus multi-select bulk uninstall for CloudStream plugins (#85, Build 122), adds an in-player Translation Engine switcher plus a **Test AI API Key** button in Subtitle Settings (#86, Build 123), and fixes MPV failing to resume from `last_second_seen` + adds 10-second periodic progress auto-save in ExoPlayer (#87, Build 124).
 
 ### 🎨 Player & UI Fixes
+- **Fix Watch Progress Resume & Player Stability (Issue #87, Build 124)**:
+  - Fixed `PlayerActivity.setVideo()` where `isFirstEpisodeLoad` always evaluated to `false` (because `currentVideo` was already set in `PlayerViewModel.loadVideo()`), restoring exact resume jumping to `episode.last_second_seen` when reopening an episode in MPV.
+  - Added 10-second periodic `saveProgress()` auto-save during playback in `ExoPlayerActivity` and reset `isReplacingStream` on `MPV_EVENT_IDLE` in `PlayerActivity` for improved player stability.
 - **In-Player Translation Engine Switcher & Test AI API Key (Issue #86, Build 123)**:
   - Added a quick **Engine** selector (`Google` / `Gemini` / `OpenAI`) directly in the MPV `SubtitlesSheet` header (next to **Palette** and **Delay**) and in ExoPlayer's Audio & Subtitles dialog (`TranslationEngineDialog`).
   - Added a **Test AI API Key** button in *Settings → Player → Subtitle settings* (`PlayerSettingsSubtitleScreen`, `SubtitleTranslator.testAiConnection()`) to verify API keys and custom model names with live pass/error feedback.
@@ -40,6 +43,7 @@ ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for land
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 124** | `pending` | Fix MPV resume from `last_second_seen`, add 10s periodic progress auto-save in ExoPlayer, and reset `isReplacingStream` on `MPV_EVENT_IDLE` (Issue #87) |
 | **Build 123** | `cf66c4f` | Add in-player Translation Engine selector (MPV + ExoPlayer) and Test AI API Key button in Subtitle Settings (Issue #86) |
 | **Build 122** | `faca08f` | Add extension Untrust, Trust All, multi-select Trust/Untrust for Anime/Manga extensions, and multi-select bulk Uninstall for CloudStream plugins (Issue #85) |
 | **Build 121** | `f194eb6` | Fix `NotSerializableException` crash in `PlayerSettingsMainScreen` on state save (Issue #84) |

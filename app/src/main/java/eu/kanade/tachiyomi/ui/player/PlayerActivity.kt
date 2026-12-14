@@ -783,6 +783,9 @@ class PlayerActivity : BaseActivity() {
                 isReplacingStream = false
                 player.isExiting = false
             }
+            MPVLib.mpvEventId.MPV_EVENT_IDLE -> {
+                isReplacingStream = false
+            }
         }
     }
 
@@ -1114,16 +1117,14 @@ class PlayerActivity : BaseActivity() {
 
         setHttpOptions(video)
 
-        val currentPlayPosSec = player.timePos?.toFloat()
+        val currentPlayPosSec = player.timePos?.toFloat()?.takeIf { it > 0F }
             ?: viewModel.pos.value.takeIf { it > 0F }
-
-        val isFirstEpisodeLoad = viewModel.isLoadingEpisode.value && viewModel.currentVideo.value == null
 
         val resumePosSec = if (position != null) {
             position / 1000F
-        } else if (currentPlayPosSec != null && currentPlayPosSec > 0F) {
+        } else if (currentPlayPosSec != null) {
             currentPlayPosSec
-        } else if (isFirstEpisodeLoad) {
+        } else {
             viewModel.currentEpisode.value?.let { episode ->
                 val preservePos = playerPreferences.preserveWatchingPosition().get()
                 if (episode.seen && !preservePos) {
@@ -1132,8 +1133,6 @@ class PlayerActivity : BaseActivity() {
                     episode.last_second_seen / 1000F
                 }
             } ?: 0F
-        } else {
-            viewModel.pos.value.takeIf { it > 0F } ?: 0F
         }
 
         if (resumePosSec > 0F) {
