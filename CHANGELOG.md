@@ -31,7 +31,7 @@ ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for land
 
 | Build | Commit | Description |
 |---|---|---|
-| **Build 120** | `pending` | Restore/expand MPV 16 MB stream buffer, 25s readahead, 32 MB cache, and `http_persistent=1` for smoother server streaming (Issue #83) |
+| **Build 120** | `4ee744d` | Restore/expand MPV 16 MB stream buffer, 25s readahead, 32 MB cache, and `http_persistent=1` for smoother server streaming (Issue #83) |
 | **Build 119** | `08d1aad` | Add cross-cue sentence merging and optional user-provided Gemini/OpenAI AI subtitle translation in Subtitle Settings (Issue #80) |
 | **Build 118** | `95a7022` | Add in-app Clear saved translations (player + Data Settings), improve translation naturalness, and protect ASS vector drawings/effects (Issue #80) |
 | **Build 117** | `263b430` | Fix MPV server switching after failures (clear stale headers, guard efEvent race) and add `reconnect_streamed=1` for MovieBox/CDN drops (Issue #82) |
