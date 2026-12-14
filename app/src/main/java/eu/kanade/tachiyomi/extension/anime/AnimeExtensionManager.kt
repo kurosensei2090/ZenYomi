@@ -301,6 +301,23 @@ class AnimeExtensionManager(
     }
 
     /**
+     * Revokes trust from the given installed extension and reloads it as untrusted.
+     */
+    suspend fun untrust(extension: AnimeExtension.Installed) {
+        installedExtensionsMapFlow.value[extension.pkgName] ?: return
+
+        trustExtension.revoke(extension.pkgName)
+
+        installedExtensionsMapFlow.value -= extension.pkgName
+
+        AnimeExtensionLoader.loadExtensionFromPkgName(context, extension.pkgName)
+            .let { it as? AnimeLoadResult.Untrusted }
+            ?.let { untrustedExtensionsMapFlow.value += it.extension }
+
+        updatePendingUpdatesCount()
+    }
+
+    /**
      * Registers the given anime extension in this and the source managers.
      *
      * @param extension The anime extension to be registered.

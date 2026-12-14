@@ -6,10 +6,14 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.8] - 2026-12-13
 
-### 🌟 Overview of Release 1.0.8 (Builds 116 – 121)
-ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116), fixes MPV server switching after failures + MovieBox/CDN mid-playback disconnects (#82, Build 117), adds in-app deletion for saved translated subtitles, more natural full-sentence translation, and ASS vector-drawing protection (#80, Build 118), adds cross-cue sentence merging plus optional user-provided Gemini/OpenAI-compatible AI translation for natural, non-literal anime dialogue (#80, Build 119), restores/expands MPV's 16 MB stream buffer, 25s readahead, and persistent HTTP keep-alive connections for smoother server streaming (#83, Build 120), and fixes a `NotSerializableException` crash in `PlayerSettingsMainScreen` when saving instance state (#84, Build 121).
+### 🌟 Overview of Release 1.0.8 (Builds 116 – 122)
+ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116), fixes MPV server switching after failures + MovieBox/CDN mid-playback disconnects (#82, Build 117), adds in-app deletion for saved translated subtitles, more natural full-sentence translation, and ASS vector-drawing protection (#80, Build 118), adds cross-cue sentence merging plus optional user-provided Gemini/OpenAI-compatible AI translation for natural, non-literal anime dialogue (#80, Build 119), restores/expands MPV's 16 MB stream buffer, 25s readahead, and persistent HTTP keep-alive connections for smoother server streaming (#83, Build 120), fixes a `NotSerializableException` crash in `PlayerSettingsMainScreen` when saving instance state (#84, Build 121), and adds extension untrust / bulk trust-untrust for Aniyomi & Manga extensions plus multi-select bulk uninstall for CloudStream plugins (#85, Build 122).
 
 ### 🎨 Player & UI Fixes
+- **Extension Untrust, Trust All & CloudStream Bulk Uninstall (Issue #85, Build 122)**:
+  - Added `untrust()` and `revokedExtensions` support to `TrustAnimeExtension`, `TrustMangaExtension`, `AnimeExtensionManager`, and `MangaExtensionManager` so users can withdraw trust from single or multiple installed extensions.
+  - Added **Trust all** and a **Select** mode bar (**Select All**, **Trust**, **Untrust**) in `AnimeExtensionsScreen` and `MangaExtensionsScreen`.
+  - Added long-press multi-selection with **Select All** and bulk **Uninstall** confirmation for installed CloudStream plugins in `CloudStreamExtensionsTab`.
 - **Fix `PlayerSettingsMainScreen` State-Save Crash (Issue #84, Build 121)**:
   - Moved `Item` and `items` into `companion object` in `PlayerSettingsMainScreen` so Android's `onSaveInstanceState` no longer attempts to serialize non-serializable `ImageVector` / `@Composable` lambda fields (`BadParcelableException` / `NotSerializableException`).
 - **MPV Stream Buffer & HTTP Persistence Optimization (Issue #83, Build 120)**:
@@ -33,6 +37,7 @@ ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for land
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 122** | `pending` | Add extension Untrust, Trust All, multi-select Trust/Untrust for Anime/Manga extensions, and multi-select bulk Uninstall for CloudStream plugins (Issue #85) |
 | **Build 121** | `f194eb6` | Fix `NotSerializableException` crash in `PlayerSettingsMainScreen` on state save (Issue #84) |
 | **Build 120** | `4ee744d` | Restore/expand MPV 16 MB stream buffer, 25s readahead, 32 MB cache, and `http_persistent=1` for smoother server streaming (Issue #83) |
 | **Build 119** | `08d1aad` | Add cross-cue sentence merging and optional user-provided Gemini/OpenAI AI subtitle translation in Subtitle Settings (Issue #80) |

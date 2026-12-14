@@ -1,5 +1,6 @@
 package eu.kanade.presentation.browse.anime
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.GetApp
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
@@ -30,6 +33,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +53,7 @@ import eu.kanade.presentation.browse.BaseBrowseItem
 import eu.kanade.presentation.browse.anime.components.AnimeExtensionIcon
 import eu.kanade.presentation.browse.manga.ExtensionHeader
 import eu.kanade.presentation.browse.manga.ExtensionTrustDialog
+import eu.kanade.presentation.browse.manga.ExtensionTrustSelectionBar
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.presentation.entries.components.DotSeparatorNoSpaceText
 import eu.kanade.presentation.more.settings.screen.browse.AnimeExtensionStoresScreen
@@ -74,6 +79,7 @@ import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.plus
 import tachiyomi.presentation.core.util.secondaryItemAlpha
+import tachiyomi.presentation.core.util.selectedBackground
 
 @Composable
 fun AnimeExtensionScreen(
@@ -90,6 +96,12 @@ fun AnimeExtensionScreen(
     onOpenExtension: (AnimeExtension.Installed) -> Unit,
     onClickUpdateAll: () -> Unit,
     onRefresh: () -> Unit,
+    onTrustAllUntrusted: () -> Unit = {},
+    onToggleSelection: (String) -> Unit = {},
+    onSelectAllTrustable: () -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    onTrustSelected: () -> Unit = {},
+    onUntrustSelected: () -> Unit = {},
 ) {
     val navigator = LocalNavigator.currentOrThrow
 
@@ -132,6 +144,12 @@ fun AnimeExtensionScreen(
                     onTrustExtension = onTrustExtension,
                     onOpenExtension = onOpenExtension,
                     onClickUpdateAll = onClickUpdateAll,
+                    onTrustAllUntrusted = onTrustAllUntrusted,
+                    onToggleSelection = onToggleSelection,
+                    onSelectAllTrustable = onSelectAllTrustable,
+                    onClearSelection = onClearSelection,
+                    onTrustSelected = onTrustSelected,
+                    onUntrustSelected = onUntrustSelected,
                 )
             }
         }
@@ -151,109 +169,188 @@ private fun AnimeExtensionContent(
     onTrustExtension: (AnimeExtension.Untrusted) -> Unit,
     onOpenExtension: (AnimeExtension.Installed) -> Unit,
     onClickUpdateAll: () -> Unit,
+    onTrustAllUntrusted: () -> Unit,
+    onToggleSelection: (String) -> Unit,
+    onSelectAllTrustable: () -> Unit,
+    onClearSelection: () -> Unit,
+    onTrustSelected: () -> Unit,
+    onUntrustSelected: () -> Unit,
 ) {
     val context = LocalContext.current
     var trustState by remember { mutableStateOf<AnimeExtension.Untrusted?>(null) }
+    var isSelectionMode by remember { mutableStateOf(false) }
+    val inSelection = isSelectionMode || state.selectedPkgNames.isNotEmpty()
     val installGranted = rememberRequestPackageInstallsPermissionState(initialValue = true)
 
-    FastScrollLazyColumn(
-        contentPadding = contentPadding + topSmallPaddingValues,
-    ) {
-        if (!installGranted && state.installer?.requiresSystemPermission == true) {
-            item(key = "extension-permissions-warning") {
-                WarningBanner(
-                    textRes = MR.strings.ext_permission_install_apps_warning,
-                    modifier = Modifier.clickable {
-                        context.launchRequestPackageInstallsPermission()
-                    },
-                )
-            }
-        }
+    BackHandler(enabled = inSelection) {
+        isSelectionMode = false
+        onClearSelection()
+    }
 
-        state.items.forEach { (header, items) ->
-            item(
-                contentType = "header",
-                key = when (header) {
-                    is AnimeExtensionUiModel.Header.Resource -> "extensionHeader-res-${header.textRes}"
-                    is AnimeExtensionUiModel.Header.Text -> "extensionHeader-text-${header.text}"
-                },
-            ) {
-                when (header) {
-                    is AnimeExtensionUiModel.Header.Resource -> {
-                        val action: @Composable RowScope.() -> Unit =
-                            if (header.textRes == MR.strings.ext_updates_pending) {
-                                {
-                                    Button(onClick = { onClickUpdateAll() }) {
-                                        Text(
-                                            text = stringResource(MR.strings.ext_update_all),
-                                            style = LocalTextStyle.current.copy(
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                            ),
-                                        )
-                                    }
-                                }
-                            } else {
-                                {}
-                            }
-                        ExtensionHeader(
-                            textRes = header.textRes,
-                            modifier = Modifier,
-                            action = action,
-                        )
-                    }
-                    is AnimeExtensionUiModel.Header.Text -> {
-                        ExtensionHeader(
-                            text = header.text,
-                            modifier = Modifier,
-                        )
-                    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        FastScrollLazyColumn(
+            contentPadding = contentPadding + topSmallPaddingValues,
+        ) {
+            if (!installGranted && state.installer?.requiresSystemPermission == true) {
+                item(key = "extension-permissions-warning") {
+                    WarningBanner(
+                        textRes = MR.strings.ext_permission_install_apps_warning,
+                        modifier = Modifier.clickable {
+                            context.launchRequestPackageInstallsPermission()
+                        },
+                    )
                 }
             }
 
-            items(
-                items = items,
-                contentType = { "item" },
-                key = { item -> "ext-${item.extension.pkgName}" },
-            ) { item ->
-                AnimeExtensionItem(
-                    item = item,
-                    modifier = Modifier,
-                    onClickItem = {
-                        when (it) {
-                            is AnimeExtension.Available -> onInstallExtension(it)
-                            is AnimeExtension.Installed -> onOpenExtension(it)
-                            is AnimeExtension.Untrusted -> {
-                                trustState = it
-                            }
-                        }
+            state.items.forEach { (header, items) ->
+                item(
+                    contentType = "header",
+                    key = when (header) {
+                        is AnimeExtensionUiModel.Header.Resource -> "extensionHeader-res-${header.textRes}"
+                        is AnimeExtensionUiModel.Header.Text -> "extensionHeader-text-${header.text}"
                     },
-                    onLongClickItem = onLongClickItem,
-                    onClickItemSecondaryAction = {
-                        when (it) {
-                            is AnimeExtension.Available -> onOpenWebView(it)
-                            is AnimeExtension.Installed -> onOpenExtension(it)
-                            else -> {}
+                ) {
+                    when (header) {
+                        is AnimeExtensionUiModel.Header.Resource -> {
+                            val action: @Composable RowScope.() -> Unit =
+                                when (header.textRes) {
+                                    MR.strings.ext_updates_pending -> {
+                                        {
+                                            Button(onClick = { onClickUpdateAll() }) {
+                                                Text(
+                                                    text = stringResource(MR.strings.ext_update_all),
+                                                    style = LocalTextStyle.current.copy(
+                                                        color = MaterialTheme.colorScheme.onPrimary,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    MR.strings.ext_installed -> {
+                                        {
+                                            if (items.any { it.extension is AnimeExtension.Untrusted }) {
+                                                TextButton(onClick = onTrustAllUntrusted) {
+                                                    Text(text = "Trust all")
+                                                }
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    if (inSelection) {
+                                                        isSelectionMode = false
+                                                        onClearSelection()
+                                                    } else {
+                                                        isSelectionMode = true
+                                                    }
+                                                },
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.SelectAll,
+                                                    contentDescription = stringResource(MR.strings.action_select_all),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    else -> {
+                                        {}
+                                    }
+                                }
+                            ExtensionHeader(
+                                textRes = header.textRes,
+                                modifier = Modifier,
+                                action = action,
+                            )
                         }
-                    },
-                    onClickItemCancel = onClickItemCancel,
-                    onClickItemAction = {
-                        when (it) {
-                            is AnimeExtension.Available -> onInstallExtension(it)
-                            is AnimeExtension.Installed -> {
-                                if (it.hasUpdate) {
-                                    onUpdateExtension(it)
-                                } else {
-                                    onOpenExtension(it)
+                        is AnimeExtensionUiModel.Header.Text -> {
+                            ExtensionHeader(
+                                text = header.text,
+                                modifier = Modifier,
+                            )
+                        }
+                    }
+                }
+
+                items(
+                    items = items,
+                    contentType = { "item" },
+                    key = { item -> "ext-${item.extension.pkgName}" },
+                ) { item ->
+                    val ext = item.extension
+                    val isTrustable = ext is AnimeExtension.Installed || ext is AnimeExtension.Untrusted
+                    val isSelected = ext.pkgName in state.selectedPkgNames
+                    AnimeExtensionItem(
+                        item = item,
+                        modifier = Modifier.selectedBackground(isSelected),
+                        onClickItem = {
+                            if (inSelection && isTrustable) {
+                                onToggleSelection(it.pkgName)
+                            } else {
+                                when (it) {
+                                    is AnimeExtension.Available -> onInstallExtension(it)
+                                    is AnimeExtension.Installed -> onOpenExtension(it)
+                                    is AnimeExtension.Untrusted -> {
+                                        trustState = it
+                                    }
                                 }
                             }
-
-                            is AnimeExtension.Untrusted -> {
-                                trustState = it
+                        },
+                        onLongClickItem = onLongClickItem,
+                        onClickItemSecondaryAction = {
+                            if (inSelection && isTrustable) {
+                                onToggleSelection(it.pkgName)
+                            } else {
+                                when (it) {
+                                    is AnimeExtension.Available -> onOpenWebView(it)
+                                    is AnimeExtension.Installed -> onOpenExtension(it)
+                                    else -> {}
+                                }
                             }
-                        }
-                    },
-                )
+                        },
+                        onClickItemCancel = onClickItemCancel,
+                        onClickItemAction = {
+                            if (inSelection && isTrustable) {
+                                onToggleSelection(it.pkgName)
+                            } else {
+                                when (it) {
+                                    is AnimeExtension.Available -> onInstallExtension(it)
+                                    is AnimeExtension.Installed -> {
+                                        if (it.hasUpdate) {
+                                            onUpdateExtension(it)
+                                        } else {
+                                            onOpenExtension(it)
+                                        }
+                                    }
+
+                                    is AnimeExtension.Untrusted -> {
+                                        trustState = it
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
             }
+        }
+
+        if (inSelection) {
+            ExtensionTrustSelectionBar(
+                selectedCount = state.selectedPkgNames.size,
+                onClearSelection = {
+                    isSelectionMode = false
+                    onClearSelection()
+                },
+                onSelectAll = onSelectAllTrustable,
+                onTrustSelected = {
+                    isSelectionMode = false
+                    onTrustSelected()
+                },
+                onUntrustSelected = {
+                    isSelectionMode = false
+                    onUntrustSelected()
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = contentPadding.calculateBottomPadding()),
+            )
         }
     }
     if (trustState != null) {

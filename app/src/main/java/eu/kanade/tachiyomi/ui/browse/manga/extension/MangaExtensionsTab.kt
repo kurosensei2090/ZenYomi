@@ -87,6 +87,12 @@ fun mangaExtensionsTab(
                 onUninstallExtension = { extensionsScreenModel.uninstallExtension(it) },
                 onUpdateExtension = extensionsScreenModel::updateExtension,
                 onRefresh = extensionsScreenModel::findAvailableExtensions,
+                onTrustAllUntrusted = extensionsScreenModel::trustAllUntrusted,
+                onToggleSelection = extensionsScreenModel::toggleSelection,
+                onSelectAllTrustable = extensionsScreenModel::selectAllTrustable,
+                onClearSelection = extensionsScreenModel::clearSelection,
+                onTrustSelected = extensionsScreenModel::trustSelected,
+                onUntrustSelected = extensionsScreenModel::untrustSelected,
             )
 
             privateExtensionToUninstall?.let { extension ->

@@ -1,5 +1,6 @@
 package eu.kanade.presentation.browse.manga
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -10,6 +11,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -18,6 +22,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.GetApp
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.RemoveModerator
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -28,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,6 +76,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.header
 import tachiyomi.presentation.core.util.plus
 import tachiyomi.presentation.core.util.secondaryItemAlpha
+import tachiyomi.presentation.core.util.selectedBackground
 
 @Composable
 fun MangaExtensionScreen(
@@ -85,6 +93,12 @@ fun MangaExtensionScreen(
     onOpenExtension: (MangaExtension.Installed) -> Unit,
     onClickUpdateAll: () -> Unit,
     onRefresh: () -> Unit,
+    onTrustAllUntrusted: () -> Unit = {},
+    onToggleSelection: (String) -> Unit = {},
+    onSelectAllTrustable: () -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    onTrustSelected: () -> Unit = {},
+    onUntrustSelected: () -> Unit = {},
 ) {
     val navigator = LocalNavigator.currentOrThrow
 
@@ -127,6 +141,12 @@ fun MangaExtensionScreen(
                     onTrustExtension = onTrustExtension,
                     onOpenExtension = onOpenExtension,
                     onClickUpdateAll = onClickUpdateAll,
+                    onTrustAllUntrusted = onTrustAllUntrusted,
+                    onToggleSelection = onToggleSelection,
+                    onSelectAllTrustable = onSelectAllTrustable,
+                    onClearSelection = onClearSelection,
+                    onTrustSelected = onTrustSelected,
+                    onUntrustSelected = onUntrustSelected,
                 )
             }
         }
@@ -146,109 +166,188 @@ private fun ExtensionContent(
     onTrustExtension: (MangaExtension.Untrusted) -> Unit,
     onOpenExtension: (MangaExtension.Installed) -> Unit,
     onClickUpdateAll: () -> Unit,
+    onTrustAllUntrusted: () -> Unit,
+    onToggleSelection: (String) -> Unit,
+    onSelectAllTrustable: () -> Unit,
+    onClearSelection: () -> Unit,
+    onTrustSelected: () -> Unit,
+    onUntrustSelected: () -> Unit,
 ) {
     val context = LocalContext.current
     var trustState by remember { mutableStateOf<MangaExtension.Untrusted?>(null) }
+    var isSelectionMode by remember { mutableStateOf(false) }
+    val inSelection = isSelectionMode || state.selectedPkgNames.isNotEmpty()
     val installGranted = rememberRequestPackageInstallsPermissionState(initialValue = true)
 
-    FastScrollLazyColumn(
-        contentPadding = contentPadding + topSmallPaddingValues,
-    ) {
-        if (!installGranted && state.installer?.requiresSystemPermission == true) {
-            item(key = "extension-permissions-warning") {
-                WarningBanner(
-                    textRes = MR.strings.ext_permission_install_apps_warning,
-                    modifier = Modifier.clickable {
-                        context.launchRequestPackageInstallsPermission()
-                    },
-                )
-            }
-        }
+    BackHandler(enabled = inSelection) {
+        isSelectionMode = false
+        onClearSelection()
+    }
 
-        state.items.forEach { (header, items) ->
-            item(
-                contentType = "header",
-                key = when (header) {
-                    is MangaExtensionUiModel.Header.Resource -> "extensionHeader-res-${header.textRes}"
-                    is MangaExtensionUiModel.Header.Text -> "extensionHeader-text-${header.text}"
-                },
-            ) {
-                when (header) {
-                    is MangaExtensionUiModel.Header.Resource -> {
-                        val action: @Composable RowScope.() -> Unit =
-                            if (header.textRes == MR.strings.ext_updates_pending) {
-                                {
-                                    Button(onClick = { onClickUpdateAll() }) {
-                                        Text(
-                                            text = stringResource(MR.strings.ext_update_all),
-                                            style = LocalTextStyle.current.copy(
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                            ),
-                                        )
-                                    }
-                                }
-                            } else {
-                                {}
-                            }
-                        ExtensionHeader(
-                            textRes = header.textRes,
-                            modifier = Modifier,
-                            action = action,
-                        )
-                    }
-                    is MangaExtensionUiModel.Header.Text -> {
-                        ExtensionHeader(
-                            text = header.text,
-                            modifier = Modifier,
-                        )
-                    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        FastScrollLazyColumn(
+            contentPadding = contentPadding + topSmallPaddingValues,
+        ) {
+            if (!installGranted && state.installer?.requiresSystemPermission == true) {
+                item(key = "extension-permissions-warning") {
+                    WarningBanner(
+                        textRes = MR.strings.ext_permission_install_apps_warning,
+                        modifier = Modifier.clickable {
+                            context.launchRequestPackageInstallsPermission()
+                        },
+                    )
                 }
             }
 
-            items(
-                items = items,
-                contentType = { "item" },
-                key = { item -> "ext-${item.extension.pkgName}" },
-            ) { item ->
-                ExtensionItem(
-                    modifier = Modifier,
-                    item = item,
-                    onClickItem = {
-                        when (it) {
-                            is MangaExtension.Available -> onInstallExtension(it)
-                            is MangaExtension.Installed -> onOpenExtension(it)
-                            is MangaExtension.Untrusted -> {
-                                trustState = it
-                            }
-                        }
+            state.items.forEach { (header, items) ->
+                item(
+                    contentType = "header",
+                    key = when (header) {
+                        is MangaExtensionUiModel.Header.Resource -> "extensionHeader-res-${header.textRes}"
+                        is MangaExtensionUiModel.Header.Text -> "extensionHeader-text-${header.text}"
                     },
-                    onLongClickItem = onLongClickItem,
-                    onClickItemSecondaryAction = {
-                        when (it) {
-                            is MangaExtension.Available -> onOpenWebView(it)
-                            is MangaExtension.Installed -> onOpenExtension(it)
-                            else -> {}
+                ) {
+                    when (header) {
+                        is MangaExtensionUiModel.Header.Resource -> {
+                            val action: @Composable RowScope.() -> Unit =
+                                when (header.textRes) {
+                                    MR.strings.ext_updates_pending -> {
+                                        {
+                                            Button(onClick = { onClickUpdateAll() }) {
+                                                Text(
+                                                    text = stringResource(MR.strings.ext_update_all),
+                                                    style = LocalTextStyle.current.copy(
+                                                        color = MaterialTheme.colorScheme.onPrimary,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    MR.strings.ext_installed -> {
+                                        {
+                                            if (items.any { it.extension is MangaExtension.Untrusted }) {
+                                                TextButton(onClick = onTrustAllUntrusted) {
+                                                    Text(text = "Trust all")
+                                                }
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    if (inSelection) {
+                                                        isSelectionMode = false
+                                                        onClearSelection()
+                                                    } else {
+                                                        isSelectionMode = true
+                                                    }
+                                                },
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.SelectAll,
+                                                    contentDescription = stringResource(MR.strings.action_select_all),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    else -> {
+                                        {}
+                                    }
+                                }
+                            ExtensionHeader(
+                                textRes = header.textRes,
+                                modifier = Modifier,
+                                action = action,
+                            )
                         }
-                    },
-                    onClickItemCancel = onClickItemCancel,
-                    onClickItemAction = {
-                        when (it) {
-                            is MangaExtension.Available -> onInstallExtension(it)
-                            is MangaExtension.Installed -> {
-                                if (it.hasUpdate) {
-                                    onUpdateExtension(it)
-                                } else {
-                                    onOpenExtension(it)
+                        is MangaExtensionUiModel.Header.Text -> {
+                            ExtensionHeader(
+                                text = header.text,
+                                modifier = Modifier,
+                            )
+                        }
+                    }
+                }
+
+                items(
+                    items = items,
+                    contentType = { "item" },
+                    key = { item -> "ext-${item.extension.pkgName}" },
+                ) { item ->
+                    val ext = item.extension
+                    val isTrustable = ext is MangaExtension.Installed || ext is MangaExtension.Untrusted
+                    val isSelected = ext.pkgName in state.selectedPkgNames
+                    ExtensionItem(
+                        modifier = Modifier.selectedBackground(isSelected),
+                        item = item,
+                        onClickItem = {
+                            if (inSelection && isTrustable) {
+                                onToggleSelection(it.pkgName)
+                            } else {
+                                when (it) {
+                                    is MangaExtension.Available -> onInstallExtension(it)
+                                    is MangaExtension.Installed -> onOpenExtension(it)
+                                    is MangaExtension.Untrusted -> {
+                                        trustState = it
+                                    }
                                 }
                             }
-
-                            is MangaExtension.Untrusted -> {
-                                trustState = it
+                        },
+                        onLongClickItem = onLongClickItem,
+                        onClickItemSecondaryAction = {
+                            if (inSelection && isTrustable) {
+                                onToggleSelection(it.pkgName)
+                            } else {
+                                when (it) {
+                                    is MangaExtension.Available -> onOpenWebView(it)
+                                    is MangaExtension.Installed -> onOpenExtension(it)
+                                    else -> {}
+                                }
                             }
-                        }
-                    },
-                )
+                        },
+                        onClickItemCancel = onClickItemCancel,
+                        onClickItemAction = {
+                            if (inSelection && isTrustable) {
+                                onToggleSelection(it.pkgName)
+                            } else {
+                                when (it) {
+                                    is MangaExtension.Available -> onInstallExtension(it)
+                                    is MangaExtension.Installed -> {
+                                        if (it.hasUpdate) {
+                                            onUpdateExtension(it)
+                                        } else {
+                                            onOpenExtension(it)
+                                        }
+                                    }
+
+                                    is MangaExtension.Untrusted -> {
+                                        trustState = it
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
             }
+        }
+
+        if (inSelection) {
+            ExtensionTrustSelectionBar(
+                selectedCount = state.selectedPkgNames.size,
+                onClearSelection = {
+                    isSelectionMode = false
+                    onClearSelection()
+                },
+                onSelectAll = onSelectAllTrustable,
+                onTrustSelected = {
+                    isSelectionMode = false
+                    onTrustSelected()
+                },
+                onUntrustSelected = {
+                    isSelectionMode = false
+                    onUntrustSelected()
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = contentPadding.calculateBottomPadding()),
+            )
         }
     }
     if (trustState != null) {
@@ -265,6 +364,63 @@ private fun ExtensionContent(
                 trustState = null
             },
         )
+    }
+}
+
+@Composable
+fun ExtensionTrustSelectionBar(
+    selectedCount: Int,
+    onClearSelection: () -> Unit,
+    onSelectAll: () -> Unit,
+    onTrustSelected: () -> Unit,
+    onUntrustSelected: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MaterialTheme.padding.small, vertical = MaterialTheme.padding.extraSmall),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onClearSelection) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(MR.strings.action_cancel),
+                )
+            }
+            Text(
+                text = selectedCount.toString(),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            IconButton(onClick = onSelectAll) {
+                Icon(
+                    imageVector = Icons.Outlined.SelectAll,
+                    contentDescription = stringResource(MR.strings.action_select_all),
+                )
+            }
+            TextButton(onClick = onTrustSelected, enabled = selectedCount > 0) {
+                Icon(
+                    imageVector = Icons.Outlined.VerifiedUser,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 4.dp),
+                )
+                Text(text = stringResource(MR.strings.ext_trust))
+            }
+            TextButton(onClick = onUntrustSelected, enabled = selectedCount > 0) {
+                Icon(
+                    imageVector = Icons.Outlined.RemoveModerator,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 4.dp),
+                )
+                Text(text = "Untrust")
+            }
+        }
     }
 }
 

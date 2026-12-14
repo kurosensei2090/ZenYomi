@@ -296,6 +296,23 @@ class MangaExtensionManager(
     }
 
     /**
+     * Revokes trust from the given installed extension and reloads it as untrusted.
+     */
+    suspend fun untrust(extension: MangaExtension.Installed) {
+        installedExtensionsMapFlow.value[extension.pkgName] ?: return
+
+        trustExtension.revoke(extension.pkgName)
+
+        installedExtensionsMapFlow.value -= extension.pkgName
+
+        MangaExtensionLoader.loadMangaExtensionFromPkgName(context, extension.pkgName)
+            .let { it as? MangaLoadResult.Untrusted }
+            ?.let { untrustedExtensionsMapFlow.value += it.extension }
+
+        updatePendingUpdatesCount()
+    }
+
+    /**
      * Registers the given extension in this and the source managers.
      *
      * @param extension The extension to be registered.

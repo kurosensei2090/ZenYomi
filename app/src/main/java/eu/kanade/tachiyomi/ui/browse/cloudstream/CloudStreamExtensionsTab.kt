@@ -1,10 +1,13 @@
 package eu.kanade.tachiyomi.ui.browse.cloudstream
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,11 +28,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -113,6 +118,10 @@ fun Screen.csExtensionsTab(): TabContent {
             var installingPluginKey by remember { mutableStateOf<String?>(null) }
             var isUpdatingAll by remember { mutableStateOf(false) }
             var repoToEdit by remember { mutableStateOf<CloudStreamRepo?>(null) }
+            var selectedPluginKeys by remember { mutableStateOf(emptySet<String>()) }
+            var showBulkDeleteConfirm by remember { mutableStateOf(false) }
+            val inSelection = selectedPluginKeys.isNotEmpty()
+            BackHandler(enabled = inSelection) { selectedPluginKeys = emptySet() }
 
             val filteredPlugins = remember(plugins, searchQuery, selectedRepoUrl) {
                 plugins.filter { plugin ->
@@ -130,12 +139,13 @@ fun Screen.csExtensionsTab(): TabContent {
                 filteredPlugins.filter { it.hasUpdate }
             }
 
-            tachiyomi.presentation.core.components.material.PullRefresh(
-                refreshing = isLoading,
-                enabled = true,
-                onRefresh = { manager.refreshRepositories() },
-                indicatorPadding = contentPadding,
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                tachiyomi.presentation.core.components.material.PullRefresh(
+                    refreshing = isLoading,
+                    enabled = true,
+                    onRefresh = { manager.refreshRepositories() },
+                    indicatorPadding = contentPadding,
+                ) {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -370,10 +380,38 @@ fun Screen.csExtensionsTab(): TabContent {
                                     null
                                 }
                             }
+                            val isSelected = pluginKey in selectedPluginKeys
+                            @OptIn(ExperimentalFoundationApi::class)
                             Card(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (inSelection && plugin.isInstalled) {
+                                                selectedPluginKeys = if (isSelected) {
+                                                    selectedPluginKeys - pluginKey
+                                                } else {
+                                                    selectedPluginKeys + pluginKey
+                                                }
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (plugin.isInstalled) {
+                                                selectedPluginKeys = if (isSelected) {
+                                                    selectedPluginKeys - pluginKey
+                                                } else {
+                                                    selectedPluginKeys + pluginKey
+                                                }
+                                            }
+                                        },
+                                    ),
+                                border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                                 colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    containerColor = if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    },
                                 ),
                                 shape = RoundedCornerShape(12.dp),
                             ) {
@@ -614,6 +652,93 @@ fun Screen.csExtensionsTab(): TabContent {
                         Spacer(modifier = Modifier.height(32.dp))
                     }
                 }
+            }
+
+                if (inSelection) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(bottom = contentPadding.calculateBottomPadding()),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 3.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(onClick = { selectedPluginKeys = emptySet() }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Cancel",
+                                )
+                            }
+                            Text(
+                                text = "${selectedPluginKeys.size}",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            IconButton(
+                                onClick = {
+                                    selectedPluginKeys = filteredPlugins
+                                        .filter { it.isInstalled }
+                                        .map { "${it.repoUrl}|${it.internalName}" }
+                                        .toSet()
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.SelectAll,
+                                    contentDescription = "Select all",
+                                )
+                            }
+                            TextButton(
+                                onClick = { showBulkDeleteConfirm = true },
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = 4.dp),
+                                )
+                                Text("Uninstall (${selectedPluginKeys.size})")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showBulkDeleteConfirm) {
+                val selectedPlugins = filteredPlugins.filter { "${it.repoUrl}|${it.internalName}" in selectedPluginKeys }
+                AlertDialog(
+                    onDismissRequest = { showBulkDeleteConfirm = false },
+                    title = { Text("Uninstall ${selectedPlugins.size} plugin(s)?") },
+                    text = { Text("This will remove the selected CloudStream plugins from your device.") },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                showBulkDeleteConfirm = false
+                                scope.launch {
+                                    selectedPlugins.forEach { plugin ->
+                                        manager.uninstallPlugin(plugin.internalName, plugin.repoUrl)
+                                    }
+                                    context.toast("Uninstalled ${selectedPlugins.size} plugin(s)")
+                                    selectedPluginKeys = emptySet()
+                                }
+                            },
+                        ) {
+                            Text("Uninstall", color = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showBulkDeleteConfirm = false }) {
+                            Text("Cancel")
+                        }
+                    },
+                )
             }
 
             if (showAddDialog) {

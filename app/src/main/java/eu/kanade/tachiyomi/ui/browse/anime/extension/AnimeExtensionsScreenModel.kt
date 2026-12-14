@@ -235,6 +235,72 @@ class AnimeExtensionsScreenModel(
         }
     }
 
+    fun untrustExtension(extension: AnimeExtension.Installed) {
+        screenModelScope.launch {
+            extensionManager.untrust(extension)
+        }
+    }
+
+    fun toggleSelection(pkgName: String) {
+        mutableState.update { current ->
+            val updated = if (pkgName in current.selectedPkgNames) {
+                current.selectedPkgNames - pkgName
+            } else {
+                current.selectedPkgNames + pkgName
+            }
+            current.copy(selectedPkgNames = updated)
+        }
+    }
+
+    fun selectAllTrustable() {
+        mutableState.update { current ->
+            val allPkgs = current.items.values.flatten()
+                .map { it.extension }
+                .filter { it is AnimeExtension.Installed || it is AnimeExtension.Untrusted }
+                .map { it.pkgName }
+                .toSet()
+            current.copy(selectedPkgNames = allPkgs)
+        }
+    }
+
+    fun clearSelection() {
+        mutableState.update { it.copy(selectedPkgNames = emptySet()) }
+    }
+
+    fun trustAllUntrusted() {
+        val untrusted = state.value.items.values.flatten()
+            .mapNotNull { it.extension as? AnimeExtension.Untrusted }
+        if (untrusted.isEmpty()) return
+        screenModelScope.launch {
+            untrusted.forEach { extensionManager.trust(it) }
+            clearSelection()
+        }
+    }
+
+    fun trustSelected() {
+        val selected = state.value.selectedPkgNames
+        if (selected.isEmpty()) return
+        val untrusted = state.value.items.values.flatten()
+            .mapNotNull { it.extension as? AnimeExtension.Untrusted }
+            .filter { it.pkgName in selected }
+        screenModelScope.launch {
+            untrusted.forEach { extensionManager.trust(it) }
+            clearSelection()
+        }
+    }
+
+    fun untrustSelected() {
+        val selected = state.value.selectedPkgNames
+        if (selected.isEmpty()) return
+        val installed = state.value.items.values.flatten()
+            .mapNotNull { it.extension as? AnimeExtension.Installed }
+            .filter { it.pkgName in selected }
+        screenModelScope.launch {
+            installed.forEach { extensionManager.untrust(it) }
+            clearSelection()
+        }
+    }
+
     @Immutable
     data class State(
         val isLoading: Boolean = true,
@@ -243,6 +309,7 @@ class AnimeExtensionsScreenModel(
         val updates: Int = 0,
         val installer: BasePreferences.ExtensionInstaller? = null,
         val searchQuery: String? = null,
+        val selectedPkgNames: Set<String> = emptySet(),
     ) {
         val isEmpty = items.isEmpty()
     }
