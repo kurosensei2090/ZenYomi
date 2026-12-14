@@ -5,6 +5,7 @@ import aniyomi.core.common.torrent.model.TorrentRequest
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.POST
+import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
@@ -65,8 +66,14 @@ class TorrentServerApi(
                 "$hostUrl/torrents",
                 body = req.toRequestBody("application/json".toMediaTypeOrNull()),
             ),
-        ).awaitSuccess()
-        return resp.use { json.decodeFromStream<Torrent>(it.body.byteStream()) }
+        ).await()
+        return resp.use {
+            if (!it.isSuccessful) {
+                val errBody = runCatching { it.body.string().trim() }.getOrDefault("")
+                throw IllegalStateException("HTTP ${it.code}${if (errBody.isNotEmpty()) ": $errBody" else ""}")
+            }
+            json.decodeFromStream<Torrent>(it.body.byteStream())
+        }
     }
 
     suspend fun uploadTorrent(
@@ -89,8 +96,14 @@ class TorrentServerApi(
                 "$hostUrl/torrent/upload",
                 body = requestBody,
             ),
-        ).awaitSuccess()
+        ).await()
 
-        return resp.use { json.decodeFromStream<Torrent>(it.body.byteStream()) }
+        return resp.use {
+            if (!it.isSuccessful) {
+                val errBody = runCatching { it.body.string().trim() }.getOrDefault("")
+                throw IllegalStateException("HTTP ${it.code}${if (errBody.isNotEmpty()) ": $errBody" else ""}")
+            }
+            json.decodeFromStream<Torrent>(it.body.byteStream())
+        }
     }
 }

@@ -932,7 +932,7 @@ class ExoPlayerActivity : BaseActivity() {
             lifecycleScope.launch {
                 try {
                     val playableUrl = withContext(Dispatchers.IO) {
-                        TorrentServerService.resolvePlayableUrl(video.videoUrl, video.videoTitle)
+                        TorrentServerService.resolvePlayableUrl(video.videoUrl, video.videoTitle, video.headers)
                     }
                     val resolvedVideo = video.copy(videoUrl = playableUrl)
                     currentVideo = resolvedVideo

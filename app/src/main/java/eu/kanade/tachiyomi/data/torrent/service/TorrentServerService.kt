@@ -193,7 +193,11 @@ class TorrentServerService : Service() {
                 cleanPath.endsWith("torrent", ignoreCase = true)
         }
 
-        suspend fun resolvePlayableUrl(videoUrl: String, title: String): String {
+        suspend fun resolvePlayableUrl(
+            videoUrl: String,
+            title: String,
+            headers: okhttp3.Headers? = null,
+        ): String {
             val torrentPrefs = Injekt.get<TorrentPreferences>()
             if (!torrentPrefs.torrServerEnable().get()) {
                 throw IllegalStateException("TorrServer is disabled in Settings → Player → Torrent")
@@ -203,19 +207,59 @@ class TorrentServerService : Service() {
             if (!ready) {
                 throw IllegalStateException("TorrServer failed to start in time")
             }
+            // Already a resolved TorrServer stream URL; do not pass it back to /torrents add
+            if (videoUrl.startsWith(api.hostUrl, ignoreCase = true)) {
+                return videoUrl
+            }
             val utils = Injekt.get<TorrentServerUtils>()
             if (videoUrl.startsWith("content://")) {
                 val stream = applicationContext.contentResolver.openInputStream(android.net.Uri.parse(videoUrl))
                     ?: throw IllegalStateException("Unable to open torrent file")
                 val torrent = stream.use { api.uploadTorrent(it, title, false) }
-                return utils.getTorrentPlayLink(torrent, 0)
+                return utils.getTorrentPlayLink(torrent, null)
             }
-            var index = 0
-            if (videoUrl.startsWith("magnet", ignoreCase = true) && videoUrl.contains("index=")) {
-                index = videoUrl.substringAfter("index=").substringBefore("&").toIntOrNull() ?: 0
+            val requestedIndex = if (videoUrl.contains("index=")) {
+                videoUrl.substringAfter("index=").substringBefore("&").toIntOrNull()
+            } else {
+                null
             }
-            val torrent = api.addTorrent(videoUrl, title, "", "", false)
-            return utils.getTorrentPlayLink(torrent, index)
+            // For HTTP/HTTPS .torrent URLs, fetch with app's NetworkHelper (cookies/Cloudflare/headers) and upload
+            if (videoUrl.startsWith("http://", ignoreCase = true) || videoUrl.startsWith("https://", ignoreCase = true)) {
+                val client = Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client
+                val reqBuilder = okhttp3.Request.Builder().url(videoUrl)
+                headers?.forEach { (k, v) -> reqBuilder.header(k, v) }
+                val downloaded = runCatching {
+                    client.newCall(reqBuilder.build()).execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            throw IllegalStateException("Failed to fetch .torrent file (HTTP ${resp.code})")
+                        }
+                        resp.body.bytes()
+                    }
+                }
+                val bytes = downloaded.getOrNull()
+                if (bytes != null && bytes.isNotEmpty()) {
+                    if (bytes[0] == 'd'.code.toByte()) {
+                        val torrent = api.uploadTorrent(bytes.inputStream(), title, false)
+                        return utils.getTorrentPlayLink(torrent, requestedIndex)
+                    } else {
+                        val preview = bytes.decodeToString(0, bytes.size.coerceAtMost(200)).trimStart()
+                        if (preview.startsWith("<") || preview.startsWith("{")) {
+                            throw IllegalStateException("Source did not return a valid .torrent file")
+                        }
+                    }
+                }
+            }
+            val torrent = try {
+                api.addTorrent(videoUrl, title, "", "", false)
+            } catch (e: Exception) {
+                if (e.message?.contains("500") == true) {
+                    delay(1.seconds)
+                    api.addTorrent(videoUrl, title, "", "", false)
+                } else {
+                    throw e
+                }
+            }
+            return utils.getTorrentPlayLink(torrent, requestedIndex)
         }
     }
 }
