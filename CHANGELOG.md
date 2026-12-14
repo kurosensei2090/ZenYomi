@@ -40,7 +40,7 @@ ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for land
 
 | Build | Commit | Description |
 |---|---|---|
-| **Build 123** | `pending` | Add in-player Translation Engine selector (MPV + ExoPlayer) and Test AI API Key button in Subtitle Settings (Issue #86) |
+| **Build 123** | `cf66c4f` | Add in-player Translation Engine selector (MPV + ExoPlayer) and Test AI API Key button in Subtitle Settings (Issue #86) |
 | **Build 122** | `faca08f` | Add extension Untrust, Trust All, multi-select Trust/Untrust for Anime/Manga extensions, and multi-select bulk Uninstall for CloudStream plugins (Issue #85) |
 | **Build 121** | `f194eb6` | Fix `NotSerializableException` crash in `PlayerSettingsMainScreen` on state save (Issue #84) |
 | **Build 120** | `4ee744d` | Restore/expand MPV 16 MB stream buffer, 25s readahead, 32 MB cache, and `http_persistent=1` for smoother server streaming (Issue #83) |
