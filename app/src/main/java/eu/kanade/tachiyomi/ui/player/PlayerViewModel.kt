@@ -1851,17 +1851,6 @@ class PlayerViewModel @JvmOverloads constructor(
         val selectedHosterState = (_hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready) ?: return false
         updateIsLoadingEpisode(true)
         loadWatchdogJob?.cancel()
-        loadWatchdogJob = viewModelScope.launchIO {
-            delay(20_000L)
-            if (isLoadingEpisode.value == true || isLoading.value) {
-                updateIsLoadingEpisode(false)
-                isLoading.update { false }
-                _pausedState.update { false }
-                withUIContext {
-                    activity.toast("Server timed out. Please try another server.")
-                }
-            }
-        }
 
         val oldSelectedIndex = _selectedHosterVideoIndex.value
         _selectedHosterVideoIndex.update { _ -> Pair(hosterIndex, videoIndex) }
@@ -1931,6 +1920,19 @@ class PlayerViewModel @JvmOverloads constructor(
                     activity.toast("Server unavailable: ${video.videoTitle}")
                 }
                 return false
+            }
+        }
+
+        // Start MPV playback watchdog only after extractor resolution finishes
+        loadWatchdogJob = viewModelScope.launchIO {
+            delay(25_000L)
+            if (isLoadingEpisode.value == true || isLoading.value) {
+                updateIsLoadingEpisode(false)
+                isLoading.update { false }
+                _pausedState.update { false }
+                withUIContext {
+                    activity.toast("Server timed out. Please try another server.")
+                }
             }
         }
 

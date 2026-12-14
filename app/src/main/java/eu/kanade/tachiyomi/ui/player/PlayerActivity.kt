@@ -1268,20 +1268,27 @@ class PlayerActivity : BaseActivity() {
             }
         }
 
+        val isCloudStream = source is eu.kanade.tachiyomi.extension.anime.cloudstream.CloudStreamAnimeSource
         val referrer = headers.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value
             ?.ifBlank { null }
             ?: headers.entries.firstOrNull { it.key.equals("Origin", ignoreCase = true) }?.value
-            ?.ifBlank { null }
-            ?: (if (isGPhoto) "https://photos.google.com/" else source?.baseUrl)
+                ?.ifBlank { null }
+            ?: if (isGPhoto) {
+                "https://photos.google.com/"
+            } else if (!isCloudStream) {
+                source?.baseUrl
+            } else {
+                null
+            }
         if (!referrer.isNullOrBlank() && !referrer.startsWith("https://localhost")) {
             MPVLib.setOptionString("referrer", referrer)
         }
 
-        // Network stability & progressive stream options
+        // Network stability & progressive stream options (avoid unescaped commas inside demuxer-lavf-o)
         MPVLib.setOptionString("network-timeout", "30")
         MPVLib.setOptionString(
             "demuxer-lavf-o",
-            "reconnect=1,reconnect_streamed=1,reconnect_at_eof=1,reconnect_delay_max=5,reconnect_on_http_error=4xx,5xx,http_persistent=1",
+            "reconnect=1,reconnect_streamed=1,reconnect_at_eof=1,reconnect_delay_max=5",
         )
         MPVLib.setOptionString("demuxer-lavf-buffersize", "${4 * 1024 * 1024}")
         MPVLib.setOptionString("stream-buffer-size", "${16 * 1024 * 1024}")
@@ -1293,9 +1300,11 @@ class PlayerActivity : BaseActivity() {
         MPVLib.setOptionString("demuxer-max-bytes", "${32 * 1024 * 1024}")
         MPVLib.setOptionString("demuxer-max-back-bytes", "${16 * 1024 * 1024}")
 
-        val httpHeaderString = headers.map {
-            it.key + ": " + it.value.replace(",", "\\,")
-        }.joinToString(",")
+        // Exclude User-Agent and Referer from http-header-fields to avoid duplicate headers
+        val httpHeaderString = headers
+            .filterKeys { !it.equals("User-Agent", ignoreCase = true) && !it.equals("Referer", ignoreCase = true) }
+            .map { it.key + ": " + it.value.replace(",", "\\,") }
+            .joinToString(",")
 
         if (httpHeaderString.isNotBlank()) {
             MPVLib.setOptionString("http-header-fields", httpHeaderString)
