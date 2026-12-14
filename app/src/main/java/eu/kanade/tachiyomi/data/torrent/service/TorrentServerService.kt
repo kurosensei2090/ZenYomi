@@ -184,5 +184,38 @@ class TorrentServerService : Service() {
             }
             return true
         }
+
+        fun isTorrentUrl(url: String): Boolean {
+            val cleanPath = url.substringBefore('?')
+            return url.startsWith(api.hostUrl, ignoreCase = true) ||
+                url.startsWith("magnet:", ignoreCase = true) ||
+                cleanPath.endsWith(".torrent", ignoreCase = true) ||
+                cleanPath.endsWith("torrent", ignoreCase = true)
+        }
+
+        suspend fun resolvePlayableUrl(videoUrl: String, title: String): String {
+            val torrentPrefs = Injekt.get<TorrentPreferences>()
+            if (!torrentPrefs.torrServerEnable().get()) {
+                throw IllegalStateException("TorrServer is disabled in Settings → Player → Torrent")
+            }
+            start()
+            val ready = wait(15)
+            if (!ready) {
+                throw IllegalStateException("TorrServer failed to start in time")
+            }
+            val utils = Injekt.get<TorrentServerUtils>()
+            if (videoUrl.startsWith("content://")) {
+                val stream = applicationContext.contentResolver.openInputStream(android.net.Uri.parse(videoUrl))
+                    ?: throw IllegalStateException("Unable to open torrent file")
+                val torrent = stream.use { api.uploadTorrent(it, title, false) }
+                return utils.getTorrentPlayLink(torrent, 0)
+            }
+            var index = 0
+            if (videoUrl.startsWith("magnet", ignoreCase = true) && videoUrl.contains("index=")) {
+                index = videoUrl.substringAfter("index=").substringBefore("&").toIntOrNull() ?: 0
+            }
+            val torrent = api.addTorrent(videoUrl, title, "", "", false)
+            return utils.getTorrentPlayLink(torrent, index)
+        }
     }
 }

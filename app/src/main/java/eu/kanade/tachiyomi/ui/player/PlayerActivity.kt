@@ -1146,14 +1146,9 @@ class PlayerActivity : BaseActivity() {
         }
 
         if (torrentPreferences.torrServerEnable().get() &&
-            (
-                video.videoUrl.startsWith(torrentServerApi.hostUrl) ||
-                    video.videoUrl.startsWith("magnet") ||
-                    video.videoUrl.endsWith("torrent")
-                )
+            TorrentServerService.isTorrentUrl(video.videoUrl)
         ) {
             launchIO {
-                TorrentServerService.start()
                 torrentLinkHandler(video.videoUrl, video.videoTitle, videoOptions)
             }
         } else {
@@ -1214,49 +1209,28 @@ class PlayerActivity : BaseActivity() {
     }
 
     private suspend fun torrentLinkHandler(videoUrl: String, title: String, videoOptions: String) {
-        var index = 0
-
-        // check if link is from localSource
-        if (videoUrl.startsWith("content://")) {
-            val videoInputStream = applicationContext.contentResolver.openInputStream(videoUrl.toUri())
-            val torrent = torrentServerApi.uploadTorrent(videoInputStream!!, title, false)
-            val torrentUrl = torrentServerUtils.getTorrentPlayLink(torrent, 0)
-
+        try {
+            val playableUrl = TorrentServerService.resolvePlayableUrl(videoUrl, title)
+            isReplacingStream = true
+            playerObserver.resetHttpError()
             MPVLib.command(
                 arrayOf(
                     "loadfile",
-                    torrentUrl,
+                    playableUrl,
                     "replace",
                     "0",
                     videoOptions,
                 ),
             )
-            return
-        }
-
-        // check if link is from magnet, in that check if index is present
-        if (videoUrl.startsWith("magnet")) {
-            if (videoUrl.contains("index=")) {
-                index = try {
-                    videoUrl.substringAfter("index=").substringBefore("&").toInt()
-                } catch (_: NumberFormatException) {
-                    0
-                }
+            MPVLib.setPropertyBoolean("pause", false)
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Torrent playback failed: ${e.message}" }
+            launchUI {
+                toast("Torrent error: ${e.message}")
             }
+            viewModel.updateIsLoadingEpisode(false)
+            viewModel.isLoading.update { false }
         }
-
-        val currentTorrent = torrentServerApi.addTorrent(videoUrl, title, "", "", false)
-        val videoTorrentUrl = torrentServerUtils.getTorrentPlayLink(currentTorrent, index)
-
-        MPVLib.command(
-            arrayOf(
-                "loadfile",
-                videoTorrentUrl,
-                "replace",
-                "0",
-                videoOptions,
-            ),
-        )
     }
 
     fun parseVideoUrl(videoUrl: String?): String? {

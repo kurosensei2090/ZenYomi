@@ -921,6 +921,27 @@ class ExoPlayerActivity : BaseActivity() {
     }
 
     private fun initExoPlayer(video: Video, startPositionSeconds: Long) {
+        if (TorrentServerService.isTorrentUrl(video.videoUrl)) {
+            isBufferingState.value = true
+            loadingStatusTextState.value = "Starting TorrServer…"
+            lifecycleScope.launch {
+                try {
+                    val playableUrl = withContext(Dispatchers.IO) {
+                        TorrentServerService.resolvePlayableUrl(video.videoUrl, video.videoTitle)
+                    }
+                    val resolvedVideo = video.copy(videoUrl = playableUrl)
+                    currentVideo = resolvedVideo
+                    initExoPlayer(resolvedVideo, startPositionSeconds)
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Torrent playback failed in ExoPlayer: ${e.message}" }
+                    isBufferingState.value = false
+                    loadingStatusTextState.value = ""
+                    toast("Torrent error: ${e.message}")
+                }
+            }
+            return
+        }
+
         val client = networkHelper.client.newBuilder().build()
         val httpDataSourceFactory = OkHttpDataSource.Factory(client).apply {
             setUserAgent(networkHelper.defaultUserAgentProvider())
