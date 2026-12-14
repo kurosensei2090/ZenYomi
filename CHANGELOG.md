@@ -6,10 +6,12 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.8] - 2026-12-13
 
-### 🌟 Overview of Release 1.0.8 (Builds 116 – 119)
-ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116), fixes MPV server switching after failures + MovieBox/CDN mid-playback disconnects (#82, Build 117), adds in-app deletion for saved translated subtitles, more natural full-sentence translation, and ASS vector-drawing protection (#80, Build 118), and adds cross-cue sentence merging plus optional user-provided Gemini/OpenAI-compatible AI translation for natural, non-literal anime dialogue (#80, Build 119).
+### 🌟 Overview of Release 1.0.8 (Builds 116 – 120)
+ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for landscape mode by splitting source subtitle tracks and target languages into two side-by-side columns (#81, Build 116), fixes MPV server switching after failures + MovieBox/CDN mid-playback disconnects (#82, Build 117), adds in-app deletion for saved translated subtitles, more natural full-sentence translation, and ASS vector-drawing protection (#80, Build 118), adds cross-cue sentence merging plus optional user-provided Gemini/OpenAI-compatible AI translation for natural, non-literal anime dialogue (#80, Build 119), and restores/expands MPV's 16 MB stream buffer, 25s readahead, and persistent HTTP keep-alive connections for smoother server streaming (#83, Build 120).
 
 ### 🎨 Player & UI Fixes
+- **MPV Stream Buffer & HTTP Persistence Optimization (Issue #83, Build 120)**:
+  - Prevented `PlayerActivity.setHttpOptions()` from downgrading `AniyomiMPVView`'s buffers per stream, restoring `16 MB` `stream-buffer-size`, `4 MB` `demuxer-lavf-buffersize`, `25s` `demuxer-readahead-secs`, `32 MB` `demuxer-max-bytes`, `cache-pause-wait=2`, and `http_persistent=1` alongside `reconnect_streamed=1`.
 - **Cross-Cue Sentence Merging & Optional AI Subtitle Translation (Issue #80, Build 119)**:
   - Added cross-cue sentence merging in `SubtitleTranslator` so incomplete sentences split across consecutive timed cues are translated together as complete, natural sentences and distributed back across cue timestamps.
   - Added optional **Translation Engine** (**Google Translate (Free)**, **Google Gemini**, or **OpenAI-Compatible**), **AI API Key**, and **AI Model Name** settings in *Settings → Player → Subtitle settings* (`PlayerSettingsSubtitleScreen`, `SubtitlePreferences`), with automatic fallback to Google Translate if no key is set or an AI request fails.
@@ -29,6 +31,7 @@ ZenYomi v1.0.8 improves the in-player subtitle translator dialog layout for land
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 120** | `pending` | Restore/expand MPV 16 MB stream buffer, 25s readahead, 32 MB cache, and `http_persistent=1` for smoother server streaming (Issue #83) |
 | **Build 119** | `08d1aad` | Add cross-cue sentence merging and optional user-provided Gemini/OpenAI AI subtitle translation in Subtitle Settings (Issue #80) |
 | **Build 118** | `95a7022` | Add in-app Clear saved translations (player + Data Settings), improve translation naturalness, and protect ASS vector drawings/effects (Issue #80) |
 | **Build 117** | `263b430` | Fix MPV server switching after failures (clear stale headers, guard efEvent race) and add `reconnect_streamed=1` for MovieBox/CDN drops (Issue #82) |
