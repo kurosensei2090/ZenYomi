@@ -1575,7 +1575,7 @@ class ExoPlayerActivity : BaseActivity() {
                         this.resizeMode = resizeMode
                         this.setBackgroundColor(android.graphics.Color.BLACK)
                         this.subtitleView?.let { sv ->
-                            applyExoSubtitleStyle(sv, subtitlePrefs)
+                            applyExoSubtitleStyle(sv, subtitlePrefs, this.height)
                         }
                         this@ExoPlayerActivity.playerView = this
                     }
@@ -1585,7 +1585,7 @@ class ExoPlayerActivity : BaseActivity() {
                     pv.resizeMode = resizeMode
                     subtitleStyleVersion // Trigger recomposition update when style preferences change
                     pv.subtitleView?.let { sv ->
-                        applyExoSubtitleStyle(sv, subtitlePrefs)
+                        applyExoSubtitleStyle(sv, subtitlePrefs, pv.height)
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -2617,7 +2617,14 @@ class ExoPlayerActivity : BaseActivity() {
             if (showSubtitleStyleDialog) {
                 ExoSubtitleStyleDialog(
                     onDismissRequest = { showSubtitleStyleDialog = false },
-                    onStyleChanged = { subtitleStyleVersion++ },
+                    onStyleChanged = {
+                        subtitleStyleVersion++
+                        playerView?.let { pv ->
+                            pv.subtitleView?.let { sv ->
+                                applyExoSubtitleStyle(sv, subtitlePrefs, pv.height)
+                            }
+                        }
+                    },
                 )
             }
 
@@ -3014,6 +3021,7 @@ class ExoPlayerActivity : BaseActivity() {
     private fun applyExoSubtitleStyle(
         subtitleView: SubtitleView,
         prefs: SubtitlePreferences,
+        containerHeightPx: Int = 0,
     ) {
         val textColor = prefs.textColorSubtitles().get()
         val borderColor = prefs.borderColorSubtitles().get()
@@ -3049,6 +3057,8 @@ class ExoPlayerActivity : BaseActivity() {
             CaptionStyleCompat.EDGE_TYPE_NONE
         }
 
+        subtitleView.setApplyEmbeddedStyles(false)
+        subtitleView.setApplyEmbeddedFontSizes(false)
         subtitleView.setStyle(
             CaptionStyleCompat(
                 textColor,
@@ -3065,8 +3075,13 @@ class ExoPlayerActivity : BaseActivity() {
         subtitleView.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
 
         val pos = prefs.subtitlePos().get().coerceIn(10, 100)
-        val bottomPadding = ((100 - pos) / 100f) * 0.65f + 0.08f
-        subtitleView.setBottomPaddingFraction(bottomPadding)
+        subtitleView.setBottomPaddingFraction(0.08f)
+        val effectiveHeight = when {
+            containerHeightPx > 0 -> containerHeightPx
+            subtitleView.height > 0 -> subtitleView.height
+            else -> subtitleView.resources.displayMetrics.heightPixels
+        }
+        subtitleView.translationY = -((100 - pos) / 100f) * (effectiveHeight * 0.65f)
     }
 
     companion object {
