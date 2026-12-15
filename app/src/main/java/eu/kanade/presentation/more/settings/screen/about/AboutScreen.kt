@@ -69,6 +69,13 @@ object AboutScreen : Screen() {
         val handleBack = LocalBackPress.current
         val navigator = LocalNavigator.currentOrThrow
         var isCheckingUpdates by remember { mutableStateOf(false) }
+        var showFeedbackDialog by remember { mutableStateOf(false) }
+
+        if (showFeedbackDialog) {
+            FeedbackReportDialog(
+                onDismissRequest = { showFeedbackDialog = false },
+            )
+        }
 
         Scaffold(
             topBar = { scrollBehavior ->
@@ -142,6 +149,14 @@ object AboutScreen : Screen() {
                             val url = "https://github.com/kurosensei2090/ZenYomi/releases"
                             context.openInBrowser(url)
                         },
+                    )
+                }
+
+                item {
+                    TextPreferenceWidget(
+                        title = "Report a bug / Request a feature",
+                        subtitle = "Submit an issue with pre-filled app & device info",
+                        onPreferenceClick = { showFeedbackDialog = true },
                     )
                 }
 
