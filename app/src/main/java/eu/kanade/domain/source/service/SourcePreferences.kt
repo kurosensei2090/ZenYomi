@@ -104,6 +104,11 @@ class SourcePreferences(
         true,
     )
 
+    fun autoUpdateCloudStreamPlugins() = preferenceStore.getBoolean(
+        "browse_auto_update_cloudstream_plugins",
+        true,
+    )
+
     // SY -->
 
     // fun enableSourceBlacklist() = preferenceStore.getBoolean("eh_enable_source_blacklist", true)

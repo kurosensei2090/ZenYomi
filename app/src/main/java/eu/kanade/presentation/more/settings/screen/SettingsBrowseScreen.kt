@@ -65,6 +65,11 @@ object SettingsBrowseScreen : SearchableSettings {
                         subtitle = "Display CloudStream Sources and Extensions in Browse",
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = sourcePreferences.autoUpdateCloudStreamPlugins(),
+                        title = "Auto-update CloudStream plugins",
+                        subtitle = "Automatically update installed CloudStream plugins when repository updates are found",
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = sourcePreferences.hideInAnimeLibraryItems(),
                         title = stringResource(AYMR.strings.pref_hide_in_anime_library_items),
                     ),

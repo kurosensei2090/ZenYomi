@@ -194,6 +194,7 @@ class CloudStreamManager(
     private val cachedPluginVersionMap = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val cachedPluginIconMap = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val repoByPluginNameCache = java.util.concurrent.ConcurrentHashMap<String, CloudStreamRepo?>()
+    private val isAutoUpdating = java.util.concurrent.atomic.AtomicBoolean(false)
 
     init {
         com.lagradost.cloudstream3.AcraApplication.context = context.applicationContext
@@ -602,11 +603,43 @@ class CloudStreamManager(
                     }
                 }
                 _availablePluginsFlow.value = marked
+                autoUpdateAvailablePlugins(marked)
             } finally {
                 kotlinx.coroutines.delay(500)
                 _statusMessageFlow.value = null
                 _isLoadingFlow.value = false
             }
+        }
+    }
+
+    private suspend fun autoUpdateAvailablePlugins(markedPlugins: List<CloudStreamPluginItem>) {
+        val enabled = runCatching {
+            Injekt.get<eu.kanade.domain.source.service.SourcePreferences>()
+                .autoUpdateCloudStreamPlugins()
+                .get()
+        }.getOrDefault(true)
+        if (!enabled) return
+
+        val updatable = markedPlugins.filter { it.hasUpdate }
+        if (updatable.isEmpty()) return
+        if (!isAutoUpdating.compareAndSet(false, true)) return
+
+        try {
+            var updatedCount = 0
+            updatable.forEachIndexed { idx, plugin ->
+                _statusMessageFlow.value = "Auto-updating ${plugin.name} (${idx + 1}/${updatable.size})..."
+                if (installPlugin(plugin)) {
+                    updatedCount++
+                }
+            }
+            if (updatedCount > 0) {
+                _statusMessageFlow.value = "Auto-updated $updatedCount CloudStream plugin(s)"
+                kotlinx.coroutines.delay(1500)
+            }
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Auto-update CloudStream plugins failed" }
+        } finally {
+            isAutoUpdating.set(false)
         }
     }
 
