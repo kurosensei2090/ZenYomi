@@ -6,8 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.9] - 2026-12-16
 
-### 🌟 Overview of Release 1.0.9 (Build 131)
-ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugins on startup and repository refresh, matching the official CloudStream app's behavior (#91, Build 131).
+### 🌟 Overview of Release 1.0.9 (Builds 131 – 132)
+ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugins on startup and repository refresh, matching the official CloudStream app's behavior (#91, Build 131), and removes MPV's artificial server timeout timer while forwarding `CookieJar` cookies and fixing `AniyomiMPVView` `demuxer-lavf-o` options (#92, Build 132).
+
+### 🎨 Player & UI Fixes
+- **Remove MPV Server Timeout Timer & Forward Cookies (Issue #92, Build 132)**:
+  - Removed `PlayerViewModel.loadWatchdogJob` so slow-responding servers are never cut off by an artificial timer; error notifications now appear only when MPV reports a genuine stream failure (`MPV_EVENT_END_FILE`).
+  - Fixed `AniyomiMPVView.initOptions()` `demuxer-lavf-o` (removed the unescaped `,5xx` token and `http_persistent=1`) and forwarded matching `NetworkHelper.cookieJar` cookies to MPV in `PlayerActivity.setHttpOptions()`.
 
 ### 🔄 CloudStream & Extensions
 - **Automatic CloudStream Plugin Updates (Issue #91, Build 131)**:
@@ -18,6 +23,7 @@ ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugi
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 132** | `4ad3b62` | Remove MPV artificial server timeout timer, fix `AniyomiMPVView` `demuxer-lavf-o`, and forward `CookieJar` cookies (Issue #92) |
 | **Build 131** | `32a993b` | Add automatic CloudStream plugin updates on startup and repository refresh (Issue #91) |
 
 ---
