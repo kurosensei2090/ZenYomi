@@ -6,10 +6,12 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.9] - 2026-12-16
 
-### 🌟 Overview of Release 1.0.9 (Builds 131 – 133)
-ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugins on startup and repository refresh, matching the official CloudStream app's behavior (#91, Build 131), removes MPV's artificial server timeout timer while forwarding `CookieJar` cookies and fixing `AniyomiMPVView` `demuxer-lavf-o` options (#92, Build 132), and adds centralized **Features & Memory** toggles in *Settings → Advanced* for Subtitle Translator, Low-Memory Player Buffer, CloudStream, Auto-update plugins, and TorrServer (#93, Build 133).
+### 🌟 Overview of Release 1.0.9 (Builds 131 – 134)
+ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugins on startup and repository refresh, matching the official CloudStream app's behavior (#91, Build 131), removes MPV's artificial server timeout timer while forwarding `CookieJar` cookies and fixing `AniyomiMPVView` `demuxer-lavf-o` options (#92, Build 132), adds centralized **Features & Memory** toggles in *Settings → Advanced* for Subtitle Translator, Low-Memory Player Buffer, CloudStream, Auto-update plugins, and TorrServer (#93, Build 133), and fixes ExoPlayer subtitle vertical positioning so subtitles move smoothly up and down across all formats (#87, Build 134).
 
 ### 🎨 Player & UI Fixes
+- **Fix ExoPlayer Subtitle Vertical Positioning (Issue #87, Build 134)**:
+  - Disabled `setApplyEmbeddedStyles(false)` and `setApplyEmbeddedFontSizes(false)` on ExoPlayer's `SubtitleView`, applied vertical positioning via `translationY` (overriding embedded `Cue.line` offsets across SRT, VTT, and ASS), and wired `ExoSubtitleStyleDialog`'s `onStyleChanged` directly to `applyExoSubtitleStyle()` for instant live slider feedback.
 - **Features & Memory Controls (Issue #93, Build 133)**:
   - Added `enableSubtitleTranslator` (`SubtitlePreferences`) and **Enable Subtitle Translator** toggle so users can hide/disable the in-player subtitle translator UI across MPV (`SubtitleTracksSheet`) and ExoPlayer (`ExoPlayerActivity`).
   - Added `lowMemoryPlayerBuffer` (`PlayerPreferences`) to reduce MPV stream/demuxer caches (`4 MB` stream buffer, `8 MB` max cache, `4 MB` back-buffer, `10s` readahead) on lower-RAM devices.
@@ -27,6 +29,7 @@ ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugi
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 134** | `ed9a318` | Fix ExoPlayer subtitle vertical positioning using `translationY` and disabling embedded overrides (Issue #87) |
 | **Build 133** | `bfc5d8f` | Add **Features & Memory** toggles for Subtitle Translator, Low-Memory Player Buffer, CloudStream, and TorrServer (Issue #93) |
 | **Build 132** | `4ad3b62` | Remove MPV artificial server timeout timer, fix `AniyomiMPVView` `demuxer-lavf-o`, and forward `CookieJar` cookies (Issue #92) |
 | **Build 131** | `32a993b` | Add automatic CloudStream plugin updates on startup and repository refresh (Issue #91) |
