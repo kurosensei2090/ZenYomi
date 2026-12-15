@@ -4,6 +4,24 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ---
 
+## [v1.0.9] - 2026-12-16
+
+### 🌟 Overview of Release 1.0.9 (Build 131)
+ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugins on startup and repository refresh, matching the official CloudStream app's behavior (#91, Build 131).
+
+### 🔄 CloudStream & Extensions
+- **Automatic CloudStream Plugin Updates (Issue #91, Build 131)**:
+  - Added `autoUpdateCloudStreamPlugins` (`SourcePreferences`, enabled by default) and an **Auto-update CloudStream plugins** toggle in *Settings → Browse* (`SettingsBrowseScreen`).
+  - Wired `CloudStreamManager.refreshRepositories()` to automatically download and install updates for installed `.cs3` plugins whenever newer versions are detected on startup or pull-to-refresh, with an `isAutoUpdating` concurrency guard and live status feedback.
+
+### 📦 Build History for v1.0.9
+
+| Build | Commit | Description |
+|---|---|---|
+| **Build 131** | `32a993b` | Add automatic CloudStream plugin updates on startup and repository refresh (Issue #91) |
+
+---
+
 ## [v1.0.8] - 2026-12-13
 
 ### 🌟 Overview of Release 1.0.8 (Builds 116 – 130)
