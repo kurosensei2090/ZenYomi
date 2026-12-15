@@ -93,4 +93,5 @@ class PlayerPreferences(
     fun autoplayEnabled() = preferenceStore.getBoolean("pref_auto_play_enabled", false)
 
     fun autoServerSwitch() = preferenceStore.getBoolean("pref_auto_server_switch", false)
+    fun lowMemoryPlayerBuffer() = preferenceStore.getBoolean("pref_low_memory_player_buffer", false)
 }

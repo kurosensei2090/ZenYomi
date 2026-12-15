@@ -209,7 +209,14 @@ class CloudStreamManager(
         loadSavedRepositories()
         scope.launch {
             loadInstalledPlugins()
-            refreshRepositories()
+            val showCloudStream = runCatching {
+                Injekt.get<eu.kanade.domain.source.service.SourcePreferences>()
+                    .showCloudStreamInBrowse()
+                    .get()
+            }.getOrDefault(true)
+            if (showCloudStream) {
+                refreshRepositories()
+            }
         }
     }
 

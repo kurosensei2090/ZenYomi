@@ -98,6 +98,11 @@ object PlayerSettingsSubtitleScreen : SearchableSettings {
             Preference.PreferenceGroup(
                 title = "Subtitle Translator",
                 preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = subtitlePreferences.enableSubtitleTranslator(),
+                        title = "Enable Subtitle Translator",
+                        subtitle = "Show in-player subtitle translation tools; disable to save memory",
+                    ),
                     Preference.PreferenceItem.ListPreference(
                         preference = subtitlePreferences.subtitleTranslationProvider(),
                         entries = persistentMapOf(

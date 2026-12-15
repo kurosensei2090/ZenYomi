@@ -16,6 +16,7 @@ class SubtitlePreferences(
     private val preferenceStore: PreferenceStore,
 ) {
     fun preferredSubLanguages() = preferenceStore.getString("pref_subtitle_lang", "")
+    fun enableSubtitleTranslator() = preferenceStore.getBoolean("pref_enable_subtitle_translator", true)
     fun subtitleTranslationTargetLang() = preferenceStore.getString("pref_subtitle_translate_lang", "en")
     fun subtitleTranslationProvider() = preferenceStore.getString("pref_subtitle_translate_provider", "google")
     fun subtitleTranslationApiKey() = preferenceStore.getString("pref_subtitle_translate_api_key", "")

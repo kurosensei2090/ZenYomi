@@ -1290,15 +1290,16 @@ class PlayerActivity : BaseActivity() {
             "demuxer-lavf-o",
             "reconnect=1,reconnect_streamed=1,reconnect_at_eof=1,reconnect_delay_max=5",
         )
-        MPVLib.setOptionString("demuxer-lavf-buffersize", "${4 * 1024 * 1024}")
-        MPVLib.setOptionString("stream-buffer-size", "${16 * 1024 * 1024}")
-        MPVLib.setOptionString("demuxer-readahead-secs", "25")
+        val lowMem = playerPreferences.lowMemoryPlayerBuffer().get()
+        MPVLib.setOptionString("demuxer-lavf-buffersize", "${(if (lowMem) 1 else 4) * 1024 * 1024}")
+        MPVLib.setOptionString("stream-buffer-size", "${(if (lowMem) 4 else 16) * 1024 * 1024}")
+        MPVLib.setOptionString("demuxer-readahead-secs", if (lowMem) "10" else "25")
         MPVLib.setOptionString("demuxer-reorder-pts", "yes")
         MPVLib.setOptionString("cache", "yes")
-        MPVLib.setOptionString("cache-secs", "25")
+        MPVLib.setOptionString("cache-secs", if (lowMem) "10" else "25")
         MPVLib.setOptionString("cache-pause-wait", "2")
-        MPVLib.setOptionString("demuxer-max-bytes", "${32 * 1024 * 1024}")
-        MPVLib.setOptionString("demuxer-max-back-bytes", "${16 * 1024 * 1024}")
+        MPVLib.setOptionString("demuxer-max-bytes", "${(if (lowMem) 8 else 32) * 1024 * 1024}")
+        MPVLib.setOptionString("demuxer-max-back-bytes", "${(if (lowMem) 4 else 16) * 1024 * 1024}")
 
         // Forward cookies from NetworkHelper's CookieJar if not already present in headers
         if (headers.keys.none { it.equals("Cookie", ignoreCase = true) }) {

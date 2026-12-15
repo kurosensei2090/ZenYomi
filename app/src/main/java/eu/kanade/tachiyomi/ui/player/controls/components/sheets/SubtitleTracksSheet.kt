@@ -247,13 +247,20 @@ fun SubtitlesSheet(
                             Text(text = stringResource(AYMR.strings.player_sheets_track_delay))
                         }
                     }
-                    TextButton(onClick = { showTranslatorMenu = true }) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-                        ) {
-                            Icon(imageVector = Icons.Outlined.Translate, contentDescription = null)
-                            Text(text = "Translate ($engineName)")
+                    val translatorEnabled = remember {
+                        Injekt.get<eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences>()
+                            .enableSubtitleTranslator()
+                            .get()
+                    }
+                    if (translatorEnabled) {
+                        TextButton(onClick = { showTranslatorMenu = true }) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                            ) {
+                                Icon(imageVector = Icons.Outlined.Translate, contentDescription = null)
+                                Text(text = "Translate ($engineName)")
+                            }
                         }
                     }
                 },

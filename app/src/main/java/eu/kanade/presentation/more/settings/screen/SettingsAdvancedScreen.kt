@@ -135,6 +135,7 @@ object SettingsAdvancedScreen : SearchableSettings {
                 },
             ),
             getBackgroundActivityGroup(),
+            getFeaturesAndMemoryGroup(),
             getDataGroup(basePreferences = basePreferences),
             getNetworkGroup(networkPreferences = networkPreferences),
             getLibraryGroup(),
@@ -180,6 +181,51 @@ object SettingsAdvancedScreen : SearchableSettings {
                     title = "Don't kill my app!",
                     subtitle = stringResource(MR.strings.about_dont_kill_my_app),
                     onClick = { uriHandler.openUri("https://dontkillmyapp.com/") },
+                ),
+            ),
+        )
+    }
+
+    @Composable
+    private fun getFeaturesAndMemoryGroup(): Preference.PreferenceGroup {
+        val subtitlePreferences = remember { Injekt.get<eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences>() }
+        val playerPreferences = remember { Injekt.get<eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences>() }
+        val sourcePreferences = remember { Injekt.get<eu.kanade.domain.source.service.SourcePreferences>() }
+        val torrentPreferences = remember { Injekt.get<aniyomi.core.common.torrent.TorrentPreferences>() }
+
+        return Preference.PreferenceGroup(
+            title = "Features & Memory",
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = subtitlePreferences.enableSubtitleTranslator(),
+                    title = "Subtitle Translator",
+                    subtitle = "Show in-player subtitle translation tools; disable to save memory",
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.lowMemoryPlayerBuffer(),
+                    title = "Low-memory player buffer",
+                    subtitle = "Use smaller MPV stream caches (4 MB / 8 MB) to reduce RAM usage",
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = sourcePreferences.showCloudStreamInBrowse(),
+                    title = "CloudStream in Browse",
+                    subtitle = "Show CloudStream Sources & Extensions and check repos on startup",
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = sourcePreferences.autoUpdateCloudStreamPlugins(),
+                    title = "Auto-update CloudStream plugins",
+                    subtitle = "Automatically update installed CloudStream plugins in the background",
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = torrentPreferences.torrServerEnable(),
+                    title = "TorrServer (Torrent Streaming)",
+                    subtitle = "Enable background TorrServer engine for magnet and .torrent playback",
+                    onValueChanged = { enabled ->
+                        if (!enabled) {
+                            eu.kanade.tachiyomi.data.torrent.service.TorrentServerService.stop()
+                        }
+                        true
+                    },
                 ),
             ),
         )
