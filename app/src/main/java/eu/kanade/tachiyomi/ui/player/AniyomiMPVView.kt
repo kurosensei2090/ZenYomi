@@ -124,8 +124,8 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet) : BaseMPVView(c
         if (safeDecoder) {
             MPVLib.setOptionString("vd-lavc-threads", "4")
         }
-        MPVLib.setOptionString("network-timeout", "20")
-        MPVLib.setOptionString("demuxer-lavf-o", "reconnect=1,reconnect_delay_max=5,reconnect_on_http_error=4xx,5xx,http_persistent=1")
+        MPVLib.setOptionString("network-timeout", "30")
+        MPVLib.setOptionString("demuxer-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_at_eof=1,reconnect_delay_max=5")
         MPVLib.setOptionString("demuxer-lavf-buffersize", "4194304")
         MPVLib.setOptionString("cache", "yes")
         MPVLib.setOptionString("stream-buffer-size", "${16 * 1024 * 1024}")

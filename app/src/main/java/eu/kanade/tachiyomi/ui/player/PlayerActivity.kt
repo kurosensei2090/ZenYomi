@@ -1300,6 +1300,19 @@ class PlayerActivity : BaseActivity() {
         MPVLib.setOptionString("demuxer-max-bytes", "${32 * 1024 * 1024}")
         MPVLib.setOptionString("demuxer-max-back-bytes", "${16 * 1024 * 1024}")
 
+        // Forward cookies from NetworkHelper's CookieJar if not already present in headers
+        if (headers.keys.none { it.equals("Cookie", ignoreCase = true) }) {
+            runCatching {
+                val httpUrl = okhttp3.HttpUrl.Companion.run { video.videoUrl.toHttpUrlOrNull() }
+                if (httpUrl != null) {
+                    val cookies = Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().cookieJar.loadForRequest(httpUrl)
+                    if (cookies.isNotEmpty()) {
+                        headers["Cookie"] = cookies.joinToString("; ") { "${it.name}=${it.value}" }
+                    }
+                }
+            }
+        }
+
         // Exclude User-Agent and Referer from http-header-fields to avoid duplicate headers
         val httpHeaderString = headers
             .filterKeys { !it.equals("User-Agent", ignoreCase = true) && !it.equals("Referer", ignoreCase = true) }
@@ -1368,7 +1381,6 @@ class PlayerActivity : BaseActivity() {
     // at void is.xyz.mpv.MPVLib.event(int) (MPVLib.java:86)
     private fun fileLoaded() {
         if (player.isExiting) return
-        viewModel.cancelLoadWatchdog()
         setMpvOptions()
         setMpvMediaTitle()
         setupPlayerOrientation()
