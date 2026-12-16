@@ -310,11 +310,12 @@ class ExoPlayerActivity : BaseActivity() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         hideSystemUI()
 
+        val directUrl = intent.getStringExtra(EXTRA_DIRECT_STREAM_URL)
         animeId = intent.getLongExtra(EXTRA_ANIME_ID, -1L)
         episodeId = intent.getLongExtra(EXTRA_EPISODE_ID, -1L)
         currentEpisodeIdState.longValue = episodeId
 
-        if (animeId == -1L || episodeId == -1L) {
+        if (directUrl.isNullOrBlank() && (animeId == -1L || episodeId == -1L)) {
             toast("Invalid episode parameters")
             finish()
             return
@@ -375,12 +376,21 @@ class ExoPlayerActivity : BaseActivity() {
             }
         }
 
-        loadEpisodeAndPlay(episodeId)
+        if (!directUrl.isNullOrBlank()) {
+            playDirectStreamFromIntent(intent)
+        } else {
+            loadEpisodeAndPlay(episodeId)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val newDirectUrl = intent.getStringExtra(EXTRA_DIRECT_STREAM_URL)
+        if (!newDirectUrl.isNullOrBlank()) {
+            playDirectStreamFromIntent(intent)
+            return
+        }
         val newAnimeId = intent.getLongExtra(EXTRA_ANIME_ID, -1L)
         val newEpisodeId = intent.getLongExtra(EXTRA_EPISODE_ID, -1L)
         if (newAnimeId != -1L && newEpisodeId != -1L) {
@@ -3084,11 +3094,57 @@ class ExoPlayerActivity : BaseActivity() {
         subtitleView.translationY = -((100 - pos) / 100f) * (effectiveHeight * 0.65f)
     }
 
+    private fun playDirectStreamFromIntent(intent: Intent) {
+        val streamUrl = intent.getStringExtra(EXTRA_DIRECT_STREAM_URL).orEmpty()
+        if (streamUrl.isBlank()) return
+        val title = intent.getStringExtra(EXTRA_DIRECT_STREAM_TITLE).orEmpty().ifBlank { "Web Stream" }
+        @Suppress("UNCHECKED_CAST", "DEPRECATION")
+        val rawHeaders = intent.getSerializableExtra(EXTRA_DIRECT_HEADERS) as? HashMap<String, String>
+        val headersBuilder = okhttp3.Headers.Builder()
+        rawHeaders?.forEach { (k, v) ->
+            if (k.isNotBlank() && v.isNotBlank()) headersBuilder.add(k, v)
+        }
+        val subtitleUrls = intent.getStringArrayListExtra(EXTRA_DIRECT_SUBTITLE_URLS).orEmpty()
+        val subs = subtitleUrls.mapIndexed { idx, url ->
+            eu.kanade.tachiyomi.animesource.model.Track(url = url, lang = "Web Subtitle ${idx + 1}")
+        }
+        val video = Video(
+            videoUrl = streamUrl,
+            videoTitle = title,
+            headers = headersBuilder.build(),
+            subtitleTracks = subs,
+        )
+        animeTitleState.value = title
+        currentVideo = video
+        isBufferingState.value = false
+        loadingStatusTextState.value = ""
+        initExoPlayer(video, 0L)
+    }
+
     companion object {
         const val EXTRA_ANIME_ID = "extra_anime_id"
         const val EXTRA_EPISODE_ID = "extra_episode_id"
         const val EXTRA_INITIAL_HOSTER_NAME = "extra_initial_hoster_name"
         const val EXTRA_INITIAL_VIDEO_URL = "extra_initial_video_url"
+        const val EXTRA_DIRECT_STREAM_URL = "extra_direct_stream_url"
+        const val EXTRA_DIRECT_STREAM_TITLE = "extra_direct_stream_title"
+        const val EXTRA_DIRECT_HEADERS = "extra_direct_headers"
+        const val EXTRA_DIRECT_SUBTITLE_URLS = "extra_direct_subtitle_urls"
+
+        fun newDirectStreamIntent(
+            context: Context,
+            streamUrl: String,
+            title: String,
+            headers: HashMap<String, String> = hashMapOf(),
+            subtitleUrls: ArrayList<String> = arrayListOf(),
+        ): Intent {
+            return Intent(context, ExoPlayerActivity::class.java).apply {
+                putExtra(EXTRA_DIRECT_STREAM_URL, streamUrl)
+                putExtra(EXTRA_DIRECT_STREAM_TITLE, title)
+                putExtra(EXTRA_DIRECT_HEADERS, headers)
+                putStringArrayListExtra(EXTRA_DIRECT_SUBTITLE_URLS, subtitleUrls)
+            }
+        }
 
         fun newIntent(
             context: Context,
