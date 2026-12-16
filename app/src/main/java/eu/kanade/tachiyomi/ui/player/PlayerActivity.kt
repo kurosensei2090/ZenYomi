@@ -175,6 +175,27 @@ class PlayerActivity : BaseActivity() {
             }
         }
 
+        const val EXTRA_DIRECT_STREAM_URL = "extra_direct_stream_url"
+        const val EXTRA_DIRECT_STREAM_TITLE = "extra_direct_stream_title"
+        const val EXTRA_DIRECT_HEADERS = "extra_direct_headers"
+        const val EXTRA_DIRECT_SUBTITLE_URLS = "extra_direct_subtitle_urls"
+
+        fun newDirectStreamIntent(
+            context: Context,
+            streamUrl: String,
+            title: String,
+            headers: HashMap<String, String> = hashMapOf(),
+            subtitleUrls: ArrayList<String> = arrayListOf(),
+        ): Intent {
+            return Intent(context, PlayerActivity::class.java).apply {
+                putExtra(EXTRA_DIRECT_STREAM_URL, streamUrl)
+                putExtra(EXTRA_DIRECT_STREAM_TITLE, title)
+                putExtra(EXTRA_DIRECT_HEADERS, headers)
+                putStringArrayListExtra(EXTRA_DIRECT_SUBTITLE_URLS, subtitleUrls)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+        }
+
         internal const val MPV_DIR = "mpv"
         private const val MPV_FONTS_DIR = "fonts"
         private const val MPV_SCRIPTS_DIR = "scripts"
@@ -184,6 +205,34 @@ class PlayerActivity : BaseActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+
+        val directStreamUrl = intent.getStringExtra(EXTRA_DIRECT_STREAM_URL)
+        if (!directStreamUrl.isNullOrBlank()) {
+            val title = intent.getStringExtra(EXTRA_DIRECT_STREAM_TITLE).orEmpty().ifBlank { "Web Stream" }
+            @Suppress("UNCHECKED_CAST", "DEPRECATION")
+            val rawHeaders = intent.getSerializableExtra(EXTRA_DIRECT_HEADERS) as? HashMap<String, String>
+            val headersBuilder = okhttp3.Headers.Builder()
+            rawHeaders?.forEach { (k, v) ->
+                if (k.isNotBlank() && v.isNotBlank()) headersBuilder.add(k, v)
+            }
+            val subtitleUrls = intent.getStringArrayListExtra(EXTRA_DIRECT_SUBTITLE_URLS).orEmpty()
+            val subs = subtitleUrls.mapIndexed { idx, url ->
+                eu.kanade.tachiyomi.animesource.model.Track(url = url, lang = "Web Subtitle ${idx + 1}")
+            }
+            val video = Video(
+                videoUrl = directStreamUrl,
+                videoTitle = title,
+                headers = headersBuilder.build(),
+                subtitleTracks = subs,
+            )
+            viewModel.updateIsLoadingHosters(false)
+            viewModel.updateIsLoadingEpisode(true)
+            viewModel.updateVideo(video)
+            MPVLib.setPropertyString("force-media-title", title)
+            setVideo(video, 0L)
+            setIntent(intent)
+            return
+        }
 
         val animeId = intent.extras?.getLong("animeId") ?: -1
         val episodeId = intent.extras?.getLong("episodeId") ?: -1
@@ -1239,7 +1288,7 @@ class PlayerActivity : BaseActivity() {
     }
 
     fun setHttpOptions(video: Video) {
-        if (viewModel.isEpisodeOnline() != true) return
+        if (viewModel.isEpisodeOnline() != true && !video.videoUrl.startsWith("http", ignoreCase = true)) return
         // Reset previous server's headers so stale Referer/fields never leak into the next server
         MPVLib.setOptionString("referrer", "")
         MPVLib.setOptionString("http-header-fields", "")

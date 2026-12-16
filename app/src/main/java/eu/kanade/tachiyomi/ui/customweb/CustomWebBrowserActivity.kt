@@ -62,6 +62,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.player.ExoPlayerActivity
+import eu.kanade.tachiyomi.ui.player.PlayerActivity
 import eu.kanade.tachiyomi.ui.webview.WebViewAdBlocker
 import eu.kanade.tachiyomi.util.system.toast
 import org.json.JSONArray
@@ -137,6 +138,7 @@ class CustomWebBrowserActivity : BaseActivity() {
         val adBlockEnabled by adBlockEnabledState
 
         var showStreamsDialog by remember { mutableStateOf(false) }
+        var selectedStreamForPlayer by remember { mutableStateOf<DetectedStream?>(null) }
         var showEpisodesDialog by remember { mutableStateOf(false) }
         var pageEpisodes by remember { mutableStateOf<List<PageEpisodeLink>>(emptyList()) }
         var isScanningEpisodes by remember { mutableStateOf(false) }
@@ -160,7 +162,7 @@ class CustomWebBrowserActivity : BaseActivity() {
                                 ListItem(
                                     modifier = Modifier.clickable {
                                         showStreamsDialog = false
-                                        launchStreamInExoPlayer(stream)
+                                        selectedStreamForPlayer = stream
                                     },
                                     leadingContent = {
                                         Icon(Icons.Outlined.PlayArrow, contentDescription = null)
@@ -188,6 +190,44 @@ class CustomWebBrowserActivity : BaseActivity() {
                 confirmButton = {
                     TextButton(onClick = { showStreamsDialog = false }) {
                         Text("Close")
+                    }
+                },
+            )
+        }
+
+        selectedStreamForPlayer?.let { stream ->
+            AlertDialog(
+                onDismissRequest = { selectedStreamForPlayer = null },
+                title = { Text("Choose Player") },
+                text = {
+                    Text(
+                        text = "Play \"${stream.label}\" in ExoPlayer or MPV?",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                selectedStreamForPlayer = null
+                                launchStreamInPlayer(stream, useMpv = true)
+                            },
+                        ) {
+                            Text("MPV")
+                        }
+                        TextButton(
+                            onClick = {
+                                selectedStreamForPlayer = null
+                                launchStreamInPlayer(stream, useMpv = false)
+                            },
+                        ) {
+                            Text("ExoPlayer")
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { selectedStreamForPlayer = null }) {
+                        Text("Cancel")
                     }
                 },
             )
@@ -521,7 +561,7 @@ class CustomWebBrowserActivity : BaseActivity() {
         }
     }
 
-    private fun launchStreamInExoPlayer(stream: DetectedStream) {
+    private fun launchStreamInPlayer(stream: DetectedStream, useMpv: Boolean) {
         val headersMap = hashMapOf<String, String>()
         if (stream.referer.isNotBlank()) {
             headersMap["Referer"] = stream.referer
@@ -534,16 +574,25 @@ class CustomWebBrowserActivity : BaseActivity() {
             headersMap["Cookie"] = cookies
         }
         val title = currentTitleState.value.ifBlank { "Web Stream" }
-        startActivity(
+        val intent = if (useMpv) {
+            PlayerActivity.newDirectStreamIntent(
+                context = this,
+                streamUrl = stream.url,
+                title = title,
+                headers = headersMap,
+                subtitleUrls = ArrayList(detectedSubtitles),
+            )
+        } else {
             ExoPlayerActivity.newDirectStreamIntent(
                 context = this,
                 streamUrl = stream.url,
                 title = title,
                 headers = headersMap,
                 subtitleUrls = ArrayList(detectedSubtitles),
-            ),
-        )
-        toast("Opening stream in ExoPlayer...")
+            )
+        }
+        startActivity(intent)
+        toast(if (useMpv) "Opening stream in MPV..." else "Opening stream in ExoPlayer...")
     }
 
     companion object {
