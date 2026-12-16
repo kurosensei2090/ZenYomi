@@ -106,6 +106,7 @@ class CustomWebBrowserActivity : BaseActivity() {
     private var webViewRef: WebView? = null
     private val detectedStreams = mutableStateListOf<DetectedStream>()
     private val detectedSubtitles = mutableStateListOf<DetectedSubtitle>()
+    private val parsedPlaylists = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     private val currentTitleState = mutableStateOf("")
     private val currentUrlState = mutableStateOf("")
@@ -396,7 +397,12 @@ class CustomWebBrowserActivity : BaseActivity() {
                             ) {
                                 Icon(Icons.Outlined.ViewList, contentDescription = "Page Episodes")
                             }
-                            IconButton(onClick = { showStreamsDialog = true }) {
+                            IconButton(
+                                onClick = {
+                                    scanDomMediaAndSubtitles()
+                                    showStreamsDialog = true
+                                },
+                            ) {
                                 BadgedBox(
                                     badge = {
                                         if (detectedStreams.isNotEmpty()) {
@@ -474,6 +480,7 @@ class CustomWebBrowserActivity : BaseActivity() {
                                         currentUrlState.value = url
                                         detectedStreams.clear()
                                         detectedSubtitles.clear()
+                                        parsedPlaylists.clear()
                                     }
                                 }
 
@@ -485,6 +492,7 @@ class CustomWebBrowserActivity : BaseActivity() {
                                     if (adBlockEnabledState.value) {
                                         view?.evaluateJavascript(WebViewAdBlocker.POPUP_AND_AD_CLEANUP_JS, null)
                                     }
+                                    scanDomMediaAndSubtitles()
                                 }
 
                                 override fun shouldOverrideUrlLoading(
@@ -527,15 +535,17 @@ class CustomWebBrowserActivity : BaseActivity() {
     }
 
     private fun inspectNetworkUrl(url: String, referer: String, userAgent: String) {
-        val clean = url.substringBefore('?').substringBefore('#').lowercase()
+        val lower = url.lowercase()
+        val clean = lower.substringBefore('?').substringBefore('#')
         when {
             clean.endsWith(".m3u8") ||
                 clean.endsWith(".mp4") ||
                 clean.endsWith(".mkv") ||
                 clean.endsWith(".webm") ||
-                clean.endsWith(".mpd") -> {
+                clean.endsWith(".mpd") ||
+                lower.contains(".m3u8?") -> {
                 val typeLabel = when {
-                    clean.endsWith(".m3u8") -> "HLS Stream (.m3u8)"
+                    clean.endsWith(".m3u8") || lower.contains(".m3u8?") -> "HLS Stream (.m3u8)"
                     clean.endsWith(".mpd") -> "DASH Stream (.mpd)"
                     clean.endsWith(".mkv") -> "MKV Video"
                     clean.endsWith(".webm") -> "WebM Video"
@@ -546,13 +556,168 @@ class CustomWebBrowserActivity : BaseActivity() {
                         detectedStreams.add(0, DetectedStream(url, typeLabel, referer, userAgent))
                     }
                 }
+                if ((clean.endsWith(".m3u8") || lower.contains(".m3u8?")) && parsedPlaylists.add(url)) {
+                    expandHlsMasterPlaylist(url, referer, userAgent)
+                }
             }
-            clean.endsWith(".srt") || clean.endsWith(".vtt") || clean.endsWith(".ass") -> {
-                val ext = clean.substringAfterLast('.')
+            clean.endsWith(".srt") ||
+                clean.endsWith(".vtt") ||
+                clean.endsWith(".ass") ||
+                lower.contains(".srt?") ||
+                lower.contains(".vtt?") ||
+                lower.contains(".ass?") -> {
+                val ext = when {
+                    clean.endsWith(".ass") || lower.contains(".ass?") -> "ass"
+                    clean.endsWith(".vtt") || lower.contains(".vtt?") -> "vtt"
+                    else -> "srt"
+                }
                 val fileName = clean.substringAfterLast('/').ifBlank { "subtitle.$ext" }
                 runOnUiThread {
                     if (detectedSubtitles.none { it.url == url }) {
                         detectedSubtitles.add(DetectedSubtitle(url, ext, fileName, referer, userAgent))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun expandHlsMasterPlaylist(playlistUrl: String, referer: String, userAgent: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                val client = Injekt.get<NetworkHelper>().client
+                val reqBuilder = Request.Builder().url(playlistUrl)
+                if (referer.isNotBlank()) reqBuilder.header("Referer", referer)
+                if (userAgent.isNotBlank()) reqBuilder.header("User-Agent", userAgent)
+                val cookies = runCatching { CookieManager.getInstance().getCookie(playlistUrl) }.getOrNull()
+                if (!cookies.isNullOrBlank()) reqBuilder.header("Cookie", cookies)
+
+                val body = client.newCall(reqBuilder.build()).execute().use { resp ->
+                    if (!resp.isSuccessful) return@runCatching
+                    resp.body.string()
+                }
+                if (!body.contains("#EXTM3U")) return@runCatching
+
+                val baseUri = runCatching { java.net.URI(playlistUrl) }.getOrNull()
+                val lines = body.lines()
+                val foundStreams = mutableListOf<Pair<Int, DetectedStream>>()
+                val foundSubs = mutableListOf<DetectedSubtitle>()
+
+                for (i in lines.indices) {
+                    val line = lines[i].trim()
+                    if (line.startsWith("#EXT-X-STREAM-INF:", ignoreCase = true)) {
+                        val resMatch = Regex("""RESOLUTION=\d+x(\d+)""", RegexOption.IGNORE_CASE).find(line)
+                        val height = resMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+                        val nextUrl = lines.getOrNull(i + 1)?.trim().orEmpty()
+                        if (nextUrl.isNotBlank() && !nextUrl.startsWith("#")) {
+                            val resolved = runCatching { baseUri?.resolve(nextUrl)?.toString() }.getOrNull() ?: nextUrl
+                            val label = if (height > 0) "HLS ${height}p" else "HLS Variant"
+                            foundStreams.add(height to DetectedStream(resolved, label, referer, userAgent))
+                        }
+                    } else if (line.startsWith("#EXT-X-MEDIA:", ignoreCase = true) &&
+                        line.contains("TYPE=SUBTITLES", ignoreCase = true)
+                    ) {
+                        val uriMatch = Regex("""URI="([^"]+)"""").find(line)
+                        val nameMatch = Regex("""NAME="([^"]+)"""").find(line)
+                        val subUri = uriMatch?.groupValues?.getOrNull(1).orEmpty()
+                        if (subUri.isNotBlank()) {
+                            val resolved = runCatching { baseUri?.resolve(subUri)?.toString() }.getOrNull() ?: subUri
+                            val ext = when {
+                                resolved.lowercase().contains(".ass") -> "ass"
+                                resolved.lowercase().contains(".srt") -> "srt"
+                                else -> "vtt"
+                            }
+                            val label = nameMatch?.groupValues?.getOrNull(1)?.ifBlank { null } ?: "HLS Subtitle"
+                            foundSubs.add(DetectedSubtitle(resolved, ext, label, referer, userAgent))
+                        }
+                    }
+                }
+
+                if (foundStreams.isNotEmpty() || foundSubs.isNotEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        foundStreams.sortedByDescending { it.first }.forEach { (_, stream) ->
+                            if (detectedStreams.none { it.url == stream.url }) {
+                                detectedStreams.add(stream)
+                            }
+                        }
+                        foundSubs.forEach { sub ->
+                            if (detectedSubtitles.none { it.url == sub.url }) {
+                                detectedSubtitles.add(sub)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun scanDomMediaAndSubtitles() {
+        val wv = webViewRef ?: return
+        val ua = wv.settings.userAgentString
+        val pageUrl = currentUrlState.value
+        val js = """
+            (function() {
+                var out = { videos: [], subs: [] };
+                function scanDoc(doc) {
+                    if (!doc) return;
+                    var vids = doc.querySelectorAll('video, video source');
+                    for (var i = 0; i < vids.length; i++) {
+                        var src = vids[i].currentSrc || vids[i].src || vids[i].getAttribute('src') || '';
+                        if (src && src.startsWith('http')) {
+                            var label = vids[i].getAttribute('label') || vids[i].getAttribute('size') || '';
+                            out.videos.push({ url: src, label: label ? ('Video ' + label) : 'DOM Video' });
+                        }
+                    }
+                    var tracks = doc.querySelectorAll('track');
+                    for (var j = 0; j < tracks.length; j++) {
+                        var tSrc = tracks[j].src || tracks[j].getAttribute('src') || '';
+                        if (tSrc && tSrc.startsWith('http')) {
+                            var tLabel = tracks[j].getAttribute('label') || tracks[j].getAttribute('srclang') || 'Web Subtitle';
+                            out.subs.push({ url: tSrc, label: tLabel });
+                        }
+                    }
+                }
+                scanDoc(document);
+                var frames = document.querySelectorAll('iframe');
+                for (var f = 0; f < frames.length; f++) {
+                    try { scanDoc(frames[f].contentDocument); } catch (e) {}
+                }
+                return JSON.stringify(out);
+            })();
+        """.trimIndent()
+
+        wv.evaluateJavascript(js) { raw ->
+            runCatching {
+                val jsonStr = if (raw.startsWith("\"") && raw.endsWith("\"")) {
+                    org.json.JSONTokener(raw).nextValue().toString()
+                } else {
+                    raw
+                }
+                val obj = org.json.JSONObject(jsonStr)
+                val vids = obj.optJSONArray("videos")
+                if (vids != null) {
+                    for (i in 0 until vids.length()) {
+                        val v = vids.optJSONObject(i) ?: continue
+                        val u = v.optString("url").trim()
+                        val l = v.optString("label", "DOM Video").trim()
+                        if (u.isNotBlank() && detectedStreams.none { it.url == u }) {
+                            detectedStreams.add(DetectedStream(u, l, pageUrl, ua))
+                        }
+                    }
+                }
+                val subs = obj.optJSONArray("subs")
+                if (subs != null) {
+                    for (i in 0 until subs.length()) {
+                        val s = subs.optJSONObject(i) ?: continue
+                        val u = s.optString("url").trim()
+                        val l = s.optString("label", "Web Subtitle").trim()
+                        val ext = when {
+                            u.lowercase().contains(".ass") -> "ass"
+                            u.lowercase().contains(".srt") -> "srt"
+                            else -> "vtt"
+                        }
+                        if (u.isNotBlank() && detectedSubtitles.none { it.url == u }) {
+                            detectedSubtitles.add(DetectedSubtitle(u, ext, l, pageUrl, ua))
+                        }
                     }
                 }
             }
@@ -567,24 +732,32 @@ class CustomWebBrowserActivity : BaseActivity() {
         }
         val js = """
             (function() {
-                var links = Array.from(document.querySelectorAll('a[href]'));
                 var seen = {};
                 var out = [];
-                var epRegex = /(episode|ep[-_/]?\d+|watch|الحلقة|حلقة)/i;
-                for (var i = 0; i < links.length; i++) {
-                    var a = links[i];
-                    var href = a.href || '';
-                    if (!href || href.startsWith('javascript:') || href.startsWith('#')) continue;
-                    var text = (a.innerText || a.textContent || a.title || '').replace(/\s+/g, ' ').trim();
-                    if (!text || text.length > 100) continue;
-                    if (epRegex.test(href) || epRegex.test(text) || /^\d{1,4}$/.test(text)) {
-                        if (!seen[href]) {
-                            seen[href] = true;
-                            out.push({ title: text, url: href });
+                var epRegex = /(episode|ep[-_/]?\d+|s\d+e\d+|\/e\/|\/v\/|watch|play|stream|الحلقة|حلقة|ح\s*\d+|episodio|capitulo|第.*集|集|話)/i;
+                function scanDoc(doc) {
+                    if (!doc) return;
+                    var els = Array.from(doc.querySelectorAll('a[href], [data-href], [data-url]'));
+                    for (var i = 0; i < els.length; i++) {
+                        var el = els[i];
+                        var href = el.href || el.getAttribute('data-href') || el.getAttribute('data-url') || '';
+                        if (!href || href.startsWith('javascript:') || href.startsWith('#')) continue;
+                        var text = (el.innerText || el.textContent || el.title || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+                        if (!text || text.length > 100) continue;
+                        if (epRegex.test(href) || epRegex.test(text) || /^(ep\.?\s*)?\d{1,4}$/i.test(text)) {
+                            if (!seen[href]) {
+                                seen[href] = true;
+                                out.push({ title: text, url: href });
+                            }
                         }
                     }
                 }
-                return JSON.stringify(out.slice(0, 200));
+                scanDoc(document);
+                var frames = document.querySelectorAll('iframe');
+                for (var f = 0; f < frames.length; f++) {
+                    try { scanDoc(frames[f].contentDocument); } catch (e) {}
+                }
+                return JSON.stringify(out.slice(0, 250));
             })();
         """.trimIndent()
 
@@ -624,6 +797,8 @@ class CustomWebBrowserActivity : BaseActivity() {
         }
         val title = currentTitleState.value.ifBlank { "Web Stream" }
         val subtitleUrls = ArrayList(detectedSubtitles.map { it.url })
+        val allStreamUrls = ArrayList(detectedStreams.map { it.url })
+        val allStreamLabels = ArrayList(detectedStreams.map { it.label })
         val intent = if (useMpv) {
             PlayerActivity.newDirectStreamIntent(
                 context = this,
@@ -639,6 +814,8 @@ class CustomWebBrowserActivity : BaseActivity() {
                 title = title,
                 headers = headersMap,
                 subtitleUrls = subtitleUrls,
+                allStreamUrls = allStreamUrls,
+                allStreamLabels = allStreamLabels,
             )
         }
         startActivity(intent)

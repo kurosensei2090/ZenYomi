@@ -3108,12 +3108,32 @@ class ExoPlayerActivity : BaseActivity() {
         val subs = subtitleUrls.mapIndexed { idx, url ->
             eu.kanade.tachiyomi.animesource.model.Track(url = url, lang = "Web Subtitle ${idx + 1}")
         }
+        val builtHeaders = headersBuilder.build()
         val video = Video(
             videoUrl = streamUrl,
             videoTitle = title,
-            headers = headersBuilder.build(),
+            headers = builtHeaders,
             subtitleTracks = subs,
         )
+        val allUrls = intent.getStringArrayListExtra(EXTRA_DIRECT_ALL_STREAM_URLS).orEmpty()
+        val allLabels = intent.getStringArrayListExtra(EXTRA_DIRECT_ALL_STREAM_LABELS).orEmpty()
+        if (allUrls.isNotEmpty()) {
+            val webVideos = allUrls.mapIndexed { idx, u ->
+                val lbl = allLabels.getOrNull(idx)?.ifBlank { null } ?: "Stream ${idx + 1}"
+                Video(
+                    videoUrl = u,
+                    videoTitle = lbl,
+                    headers = builtHeaders,
+                    subtitleTracks = subs,
+                )
+            }
+            val webHoster = eu.kanade.tachiyomi.animesource.model.Hoster(
+                hosterName = "Web Streams",
+                videoList = webVideos,
+            )
+            hostersListState.value = listOf(webHoster)
+            currentHosters = listOf(webHoster)
+        }
         animeTitleState.value = title
         currentVideo = video
         isBufferingState.value = false
@@ -3130,6 +3150,8 @@ class ExoPlayerActivity : BaseActivity() {
         const val EXTRA_DIRECT_STREAM_TITLE = "extra_direct_stream_title"
         const val EXTRA_DIRECT_HEADERS = "extra_direct_headers"
         const val EXTRA_DIRECT_SUBTITLE_URLS = "extra_direct_subtitle_urls"
+        const val EXTRA_DIRECT_ALL_STREAM_URLS = "extra_direct_all_stream_urls"
+        const val EXTRA_DIRECT_ALL_STREAM_LABELS = "extra_direct_all_stream_labels"
 
         fun newDirectStreamIntent(
             context: Context,
@@ -3137,12 +3159,16 @@ class ExoPlayerActivity : BaseActivity() {
             title: String,
             headers: HashMap<String, String> = hashMapOf(),
             subtitleUrls: ArrayList<String> = arrayListOf(),
+            allStreamUrls: ArrayList<String> = arrayListOf(),
+            allStreamLabels: ArrayList<String> = arrayListOf(),
         ): Intent {
             return Intent(context, ExoPlayerActivity::class.java).apply {
                 putExtra(EXTRA_DIRECT_STREAM_URL, streamUrl)
                 putExtra(EXTRA_DIRECT_STREAM_TITLE, title)
                 putExtra(EXTRA_DIRECT_HEADERS, headers)
                 putStringArrayListExtra(EXTRA_DIRECT_SUBTITLE_URLS, subtitleUrls)
+                putStringArrayListExtra(EXTRA_DIRECT_ALL_STREAM_URLS, allStreamUrls)
+                putStringArrayListExtra(EXTRA_DIRECT_ALL_STREAM_LABELS, allStreamLabels)
             }
         }
 

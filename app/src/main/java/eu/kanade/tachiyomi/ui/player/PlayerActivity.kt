@@ -229,7 +229,16 @@ class PlayerActivity : BaseActivity() {
             viewModel.updateIsLoadingEpisode(true)
             viewModel.updateVideo(video)
             MPVLib.setPropertyString("force-media-title", title)
-            setVideo(video, 0L)
+            MPVLib.setPropertyString("vid", "auto")
+            lifecycleScope.launch {
+                // Wait for Android SurfaceHolder creation before starting direct stream playback
+                var waitedMs = 0
+                while (waitedMs < 1500 && player.holder.surface?.isValid != true) {
+                    kotlinx.coroutines.delay(50)
+                    waitedMs += 50
+                }
+                setVideo(video, 0L)
+            }
             setIntent(intent)
             return
         }

@@ -17,9 +17,16 @@ object WebViewAdBlocker {
         "popcash.net",
         "exoclick.com",
         "exosrv.com",
+        "exdynsrv.com",
+        "realsrv.com",
+        "tsyndicate.com",
+        "magsrv.com",
         "juicyads.com",
         "propellerads.com",
         "propellerclick.com",
+        "propu.sh",
+        "monetag.com",
+        "alwingulla.com",
         "adsterra.com",
         "adsterratools.com",
         "highperformanceformat.com",
@@ -27,6 +34,9 @@ object WebViewAdBlocker {
         "hilltopads.net",
         "onclickalgo.com",
         "onclickmax.com",
+        "admaven.com",
+        "adspyglass.com",
+        "bidgear.com",
         "adnxs.com",
         "criteo.com",
         "taboola.com",
@@ -53,7 +63,15 @@ object WebViewAdBlocker {
         "mixpanel.com",
         "amplitude.com",
         "mc.yandex.ru",
+        "yandex.ru",
         "connect.facebook.net",
+        "histats.com",
+        "amung.us",
+        "dtscout.com",
+        "aclib.net",
+        "adsco.re",
+        "pubads.g.doubleclick.net",
+        "imrworldwide.com",
     )
 
     private val MEDIA_OR_CHALLENGE_EXTS = setOf(
@@ -75,12 +93,19 @@ object WebViewAdBlocker {
             if (AD_HOST_SUFFIXES.any { suffix -> host == suffix || host.endsWith(".$suffix") }) {
                 return true
             }
+            if (host.startsWith("ads.") || host.startsWith("ad.") || host.startsWith("pop.")) {
+                return true
+            }
         }
 
         return lower.contains("/pagead/") ||
             lower.contains("/popunder") ||
             lower.contains("popads.") ||
-            lower.contains("/adserver")
+            lower.contains("/adserver") ||
+            lower.contains("/vast") ||
+            lower.contains("/vpaid") ||
+            lower.contains("/aclib") ||
+            lower.contains("/ads/")
     }
 
     fun isBlockedNavigationUrl(url: String): Boolean {
@@ -114,13 +139,47 @@ object WebViewAdBlocker {
                         'iframe[src*="adsterra"]',
                         'iframe[src*="exoclick"]',
                         'iframe[src*="popads"]',
+                        'iframe[src*="adserver"]',
+                        'iframe[src*="admaven"]',
                         'ins.adsbygoogle',
                         '.adsbygoogle',
                         '[id^="ads_"]',
+                        '[id*="popunder"]',
                         '.ad-banner',
                         '.popup-ad'
                     ].join(',') + ' { display: none !important; visibility: hidden !important; pointer-events: none !important; }';
                     (document.head || document.documentElement).appendChild(style);
+                }
+                function cleanDom() {
+                    try {
+                        var blankLinks = document.querySelectorAll('a[target="_blank"]');
+                        for (var i = 0; i < blankLinks.length; i++) {
+                            blankLinks[i].removeAttribute('target');
+                        }
+                        var w = window.innerWidth || 0;
+                        var h = window.innerHeight || 0;
+                        if (w > 0 && h > 0) {
+                            var els = document.querySelectorAll('div, span, a, ins');
+                            for (var j = 0; j < els.length; j++) {
+                                var el = els[j];
+                                if (el.querySelector && el.querySelector('video, iframe')) continue;
+                                var st = window.getComputedStyle(el);
+                                if (!st) continue;
+                                if ((st.position === 'fixed' || st.position === 'absolute') && parseInt(st.zIndex || '0', 10) >= 999) {
+                                    var rect = el.getBoundingClientRect();
+                                    if (rect.width >= w * 0.7 && rect.height >= h * 0.7 && (el.innerText || '').trim().length < 20) {
+                                        el.style.setProperty('display', 'none', 'important');
+                                        el.style.setProperty('pointer-events', 'none', 'important');
+                                    }
+                                }
+                            }
+                        }
+                    } catch (e) {}
+                }
+                cleanDom();
+                if (!window.__zenyomiAdObserver && document.body) {
+                    window.__zenyomiAdObserver = new MutationObserver(function() { cleanDom(); });
+                    window.__zenyomiAdObserver.observe(document.body, { childList: true, subtree: true });
                 }
             } catch (e) {}
         })();
