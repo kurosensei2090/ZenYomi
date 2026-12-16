@@ -3,6 +3,7 @@ package eu.kanade.presentation.webview
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import com.kevinnzou.web.AccompanistWebChromeClient
 import com.kevinnzou.web.AccompanistWebViewClient
 import com.kevinnzou.web.LoadingState
 import com.kevinnzou.web.WebView
@@ -38,6 +40,7 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.ui.webview.WebViewAdBlocker
 import eu.kanade.tachiyomi.util.system.getHtml
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.setUserAgent
@@ -67,6 +70,21 @@ fun WebViewScreenContent(
 
     var currentUrl by remember { mutableStateOf(url) }
     var showCloudflareHelp by remember { mutableStateOf(false) }
+    var adBlockEnabled by remember { mutableStateOf(true) }
+
+    val chromeClient = remember {
+        object : AccompanistWebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: android.os.Message?,
+            ): Boolean {
+                if (adBlockEnabled) return false
+                return super.onCreateWindow(view, isDialog, isUserGesture, resultMsg)
+            }
+        }
+    }
 
     val webClient = remember {
         object : AccompanistWebViewClient() {
@@ -83,6 +101,9 @@ fun WebViewScreenContent(
                 try {
                     android.webkit.CookieManager.getInstance()?.flush()
                 } catch (_: Exception) {}
+                if (adBlockEnabled) {
+                    view.evaluateJavascript(WebViewAdBlocker.POPUP_AND_AD_CLEANUP_JS, null)
+                }
                 scope.launch {
                     val html = view.getHtml()
                     showCloudflareHelp = "window._cf_chl_opt" in html || "Ray ID is" in html
@@ -111,15 +132,27 @@ fun WebViewScreenContent(
                         return false
                     }
 
-                    // Ignore intents urls
-                    if (it.url.toString().startsWith("intent://")) {
+                    // Ignore intents urls and blocked ad redirects
+                    val reqUrl = it.url.toString()
+                    if (reqUrl.startsWith("intent://") || (adBlockEnabled && WebViewAdBlocker.isBlockedNavigationUrl(reqUrl))) {
                         return true
                     }
 
                     // Continue with request, but with custom headers
-                    view?.loadUrl(it.url.toString(), headers)
+                    view?.loadUrl(reqUrl, headers)
                 }
                 return super.shouldOverrideUrlLoading(view, request)
+            }
+
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): WebResourceResponse? {
+                val reqUrl = request?.url?.toString().orEmpty()
+                if (adBlockEnabled && reqUrl.isNotBlank() && WebViewAdBlocker.isAdOrTrackerUrl(reqUrl)) {
+                    return WebViewAdBlocker.emptyResponse()
+                }
+                return super.shouldInterceptRequest(view, request)
             }
         }
     }
@@ -167,6 +200,10 @@ fun WebViewScreenContent(
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.action_open_in_browser),
                                         onClick = { onOpenInBrowser(currentUrl) },
+                                    ),
+                                    AppBar.OverflowAction(
+                                        title = if (adBlockEnabled) "Ad & popup blocker: On" else "Ad & popup blocker: Off",
+                                        onClick = { adBlockEnabled = !adBlockEnabled },
                                     ),
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.pref_clear_cookies),
@@ -219,6 +256,8 @@ fun WebViewScreenContent(
             navigator = navigator,
             onCreated = { webView ->
                 webView.setDefaultSettings()
+                webView.settings.javaScriptCanOpenWindowsAutomatically = false
+                webView.settings.setSupportMultipleWindows(true)
 
                 // Debug mode (chrome://inspect/#devices)
                 if (BuildConfig.DEBUG &&
@@ -234,6 +273,7 @@ fun WebViewScreenContent(
                 webView.setUserAgent(userAgent)
             },
             client = webClient,
+            chromeClient = chromeClient,
         )
     }
 }

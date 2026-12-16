@@ -30,6 +30,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.GppGood
+import androidx.compose.material.icons.outlined.GppMaybe
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.ViewList
@@ -60,6 +62,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.player.ExoPlayerActivity
+import eu.kanade.tachiyomi.ui.webview.WebViewAdBlocker
 import eu.kanade.tachiyomi.util.system.toast
 import org.json.JSONArray
 
@@ -84,6 +87,7 @@ class CustomWebBrowserActivity : BaseActivity() {
     private val currentTitleState = mutableStateOf("")
     private val currentUrlState = mutableStateOf("")
     private val loadingProgressState = mutableIntStateOf(0)
+    private val adBlockEnabledState = mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -130,6 +134,7 @@ class CustomWebBrowserActivity : BaseActivity() {
         val pageTitle by currentTitleState
         val pageUrl by currentUrlState
         val progress by loadingProgressState
+        val adBlockEnabled by adBlockEnabledState
 
         var showStreamsDialog by remember { mutableStateOf(false) }
         var showEpisodesDialog by remember { mutableStateOf(false) }
@@ -281,6 +286,19 @@ class CustomWebBrowserActivity : BaseActivity() {
                         actions = {
                             IconButton(
                                 onClick = {
+                                    val next = !adBlockEnabled
+                                    adBlockEnabledState.value = next
+                                    webViewRef?.settings?.javaScriptCanOpenWindowsAutomatically = !next
+                                    toast(if (next) "Ad & popup blocker enabled" else "Ad & popup blocker paused")
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (adBlockEnabled) Icons.Outlined.GppGood else Icons.Outlined.GppMaybe,
+                                    contentDescription = "Toggle Ad & Popup Blocker",
+                                )
+                            }
+                            IconButton(
+                                onClick = {
                                     isScanningEpisodes = true
                                     showEpisodesDialog = true
                                     scanPageEpisodes { found ->
@@ -329,6 +347,8 @@ class CustomWebBrowserActivity : BaseActivity() {
                         WebView(ctx).apply {
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
+                            settings.javaScriptCanOpenWindowsAutomatically = false
+                            settings.setSupportMultipleWindows(true)
                             settings.mediaPlaybackRequiresUserGesture = false
                             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             settings.useWideViewPort = true
@@ -338,6 +358,18 @@ class CustomWebBrowserActivity : BaseActivity() {
 
                             val ua = settings.userAgentString
                             webChromeClient = object : WebChromeClient() {
+                                override fun onCreateWindow(
+                                    view: WebView?,
+                                    isDialog: Boolean,
+                                    isUserGesture: Boolean,
+                                    resultMsg: android.os.Message?,
+                                ): Boolean {
+                                    if (adBlockEnabledState.value) {
+                                        return false
+                                    }
+                                    return super.onCreateWindow(view, isDialog, isUserGesture, resultMsg)
+                                }
+
                                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                     loadingProgressState.intValue = newProgress
                                 }
@@ -363,6 +395,20 @@ class CustomWebBrowserActivity : BaseActivity() {
                                     if (!url.isNullOrBlank()) {
                                         currentUrlState.value = url
                                     }
+                                    if (adBlockEnabledState.value) {
+                                        view?.evaluateJavascript(WebViewAdBlocker.POPUP_AND_AD_CLEANUP_JS, null)
+                                    }
+                                }
+
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                ): Boolean {
+                                    val reqUrl = request?.url?.toString().orEmpty()
+                                    if (adBlockEnabledState.value && reqUrl.isNotBlank() && WebViewAdBlocker.isBlockedNavigationUrl(reqUrl)) {
+                                        return true
+                                    }
+                                    return super.shouldOverrideUrlLoading(view, request)
                                 }
 
                                 override fun shouldInterceptRequest(
@@ -376,6 +422,9 @@ class CustomWebBrowserActivity : BaseActivity() {
                                             ?.value
                                             ?: currentUrlState.value
                                         inspectNetworkUrl(reqUrl, ref, ua)
+                                        if (adBlockEnabledState.value && WebViewAdBlocker.isAdOrTrackerUrl(reqUrl)) {
+                                            return WebViewAdBlocker.emptyResponse()
+                                        }
                                     }
                                     return super.shouldInterceptRequest(view, request)
                                 }
