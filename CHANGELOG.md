@@ -6,10 +6,12 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.9] - 2026-12-16
 
-### 🌟 Overview of Release 1.0.9 (Builds 131 – 138)
-ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugins on startup and repository refresh, matching the official CloudStream app's behavior (#91, Build 131), removes MPV's artificial server timeout timer while forwarding `CookieJar` cookies and fixing `AniyomiMPVView` `demuxer-lavf-o` options (#92, Build 132), adds centralized **Features & Memory** toggles in *Settings → Advanced* for Subtitle Translator, Low-Memory Player Buffer, CloudStream, Auto-update plugins, and TorrServer (#93, Build 133), fixes ExoPlayer subtitle vertical positioning so subtitles move smoothly up and down across all formats (#87, Build 134), removes MPV pre-probe buffer overrides and `reconnect_at_eof=1` that stalled HLS streams on 2Dhive (#92, Build 135), adds a site-agnostic **Custom Web Sites** browser with video stream sniffing and page episode detection (#94, Build 136), adds a direct **Untrust** button next to the Settings icon on installed Anime & Manga extensions (#95, Build 137), and adds a toggleable **WebView Ad & Popup Blocker** across both Custom Web Sites and standard WebView mode (Build 138).
+### 🌟 Overview of Release 1.0.9 (Builds 131 – 139)
+ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugins on startup and repository refresh, matching the official CloudStream app's behavior (#91, Build 131), removes MPV's artificial server timeout timer while forwarding `CookieJar` cookies and fixing `AniyomiMPVView` `demuxer-lavf-o` options (#92, Build 132), adds centralized **Features & Memory** toggles in *Settings → Advanced* for Subtitle Translator, Low-Memory Player Buffer, CloudStream, Auto-update plugins, and TorrServer (#93, Build 133), fixes ExoPlayer subtitle vertical positioning so subtitles move smoothly up and down across all formats (#87, Build 134), removes MPV pre-probe buffer overrides and `reconnect_at_eof=1` that stalled HLS streams on 2Dhive (#92, Build 135), adds a site-agnostic **Custom Web Sites** browser with video stream sniffing and page episode detection (#94, Build 136), adds a direct **Untrust** button next to the Settings icon on installed Anime & Manga extensions (#95, Build 137), adds a toggleable **WebView Ad & Popup Blocker** across both Custom Web Sites and standard WebView mode (Build 138), and adds **MPV** playback support alongside ExoPlayer for Custom Web Sites streams (#94, Build 139).
 
 ### 🎨 Player & UI Fixes
+- **MPV Playback Option for Custom Web Sites (Issue #94, Build 139)**:
+  - Added `PlayerActivity.newDirectStreamIntent()` and a **Choose Player** (**MPV** / **ExoPlayer**) dialog in `CustomWebBrowserActivity` so detected streams from Custom Web Sites can play in either MPV or ExoPlayer with forwarded headers, cookies, and subtitles.
 - **Toggleable WebView Ad & Popup Blocker (Build 138)**:
   - Added `WebViewAdBlocker` blocking `window.open` / `onCreateWindow` popups, `intent://` / ad-network redirects, known ad/tracker network requests (while preserving video/subtitle streams and Cloudflare challenges), and ad banner/overlay elements via CSS cleanup.
   - Integrated into both `CustomWebBrowserActivity` (shield toggle in the top bar) and `WebViewScreenContent` (overflow menu toggle).
@@ -38,6 +40,7 @@ ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugi
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 139** | `837c761` | Add **MPV** playback option alongside ExoPlayer for Custom Web Sites streams (Issue #94) |
 | **Build 138** | `b37a4ca` | Add toggleable WebView ad and popup blocker across Custom Web Sites and WebView mode |
 | **Build 137** | `c6222b0` | Add inline **Untrust** button next to Settings on installed Anime & Manga extensions (Issue #95) |
 | **Build 136** | `d0d6473` | Add site-agnostic **Custom Web Sites** browser, video stream sniffer, and page episode detector (Issue #94) |
