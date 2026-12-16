@@ -6,10 +6,12 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.0.9] - 2026-12-16
 
-### 🌟 Overview of Release 1.0.9 (Builds 131 – 135)
-ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugins on startup and repository refresh, matching the official CloudStream app's behavior (#91, Build 131), removes MPV's artificial server timeout timer while forwarding `CookieJar` cookies and fixing `AniyomiMPVView` `demuxer-lavf-o` options (#92, Build 132), adds centralized **Features & Memory** toggles in *Settings → Advanced* for Subtitle Translator, Low-Memory Player Buffer, CloudStream, Auto-update plugins, and TorrServer (#93, Build 133), fixes ExoPlayer subtitle vertical positioning so subtitles move smoothly up and down across all formats (#87, Build 134), and removes MPV pre-probe buffer overrides and `reconnect_at_eof=1` that stalled HLS streams on 2Dhive (#92, Build 135).
+### 🌟 Overview of Release 1.0.9 (Builds 131 – 136)
+ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugins on startup and repository refresh, matching the official CloudStream app's behavior (#91, Build 131), removes MPV's artificial server timeout timer while forwarding `CookieJar` cookies and fixing `AniyomiMPVView` `demuxer-lavf-o` options (#92, Build 132), adds centralized **Features & Memory** toggles in *Settings → Advanced* for Subtitle Translator, Low-Memory Player Buffer, CloudStream, Auto-update plugins, and TorrServer (#93, Build 133), fixes ExoPlayer subtitle vertical positioning so subtitles move smoothly up and down across all formats (#87, Build 134), removes MPV pre-probe buffer overrides and `reconnect_at_eof=1` that stalled HLS streams on 2Dhive (#92, Build 135), and adds a site-agnostic **Custom Web Sites** browser with video stream sniffing and page episode detection (#94, Build 136).
 
 ### 🎨 Player & UI Fixes
+- **Custom Web Sites Browser, Stream Sniffer & Page Episode Detector (Issue #94, Build 136)**:
+  - Added **More → Custom Web Sites** (`CustomWebSitesScreen`, `CustomWebBrowserActivity`) with zero preloaded URLs where users can bookmark their own websites locally, open them in an in-app `WebView`, scan the page for episode links for 1-tap switching, and play intercepted `.m3u8`/`.mp4`/`.mkv`/`.webm`/`.mpd` streams (with detected subtitles and `Referer`/`User-Agent`/`Cookie` headers) directly in `ExoPlayerActivity` (`newDirectStreamIntent`).
 - **Fix MPV Pre-Probe Stall on 2Dhive / HLS Streams (Issue #92, Build 135)**:
   - Removed `reconnect_at_eof=1`, oversized `demuxer-lavf-buffersize` (`4 MB`), `stream-buffer-size` (`16 MB`), and `cache-pause-wait=2` from `AniyomiMPVView` and `PlayerActivity.setHttpOptions()` so `avformat_find_stream_info` / `fileLoaded()` completes immediately like stock Aniyomi while preserving background `demuxer-max-bytes` and `demuxer-readahead-secs` caching.
 - **Fix ExoPlayer Subtitle Vertical Positioning (Issue #87, Build 134)**:
@@ -31,6 +33,7 @@ ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugi
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 136** | `d0d6473` | Add site-agnostic **Custom Web Sites** browser, video stream sniffer, and page episode detector (Issue #94) |
 | **Build 135** | `8a5025f` | Remove MPV pre-probe buffer overrides and `reconnect_at_eof=1` that stalled HLS streams (Issue #92) |
 | **Build 134** | `ed9a318` | Fix ExoPlayer subtitle vertical positioning using `translationY` and disabling embedded overrides (Issue #87) |
 | **Build 133** | `bfc5d8f` | Add **Features & Memory** toggles for Subtitle Translator, Low-Memory Player Buffer, CloudStream, and TorrServer (Issue #93) |
