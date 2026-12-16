@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.GetApp
+import androidx.compose.material.icons.outlined.GppBad
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.RemoveModerator
@@ -90,6 +91,7 @@ fun MangaExtensionScreen(
     onUninstallExtension: (MangaExtension) -> Unit,
     onUpdateExtension: (MangaExtension.Installed) -> Unit,
     onTrustExtension: (MangaExtension.Untrusted) -> Unit,
+    onUntrustExtension: (MangaExtension.Installed) -> Unit = {},
     onOpenExtension: (MangaExtension.Installed) -> Unit,
     onClickUpdateAll: () -> Unit,
     onRefresh: () -> Unit,
@@ -164,6 +166,7 @@ private fun ExtensionContent(
     onUninstallExtension: (MangaExtension) -> Unit,
     onUpdateExtension: (MangaExtension.Installed) -> Unit,
     onTrustExtension: (MangaExtension.Untrusted) -> Unit,
+    onUntrustExtension: (MangaExtension.Installed) -> Unit = {},
     onOpenExtension: (MangaExtension.Installed) -> Unit,
     onClickUpdateAll: () -> Unit,
     onTrustAllUntrusted: () -> Unit,
@@ -302,6 +305,13 @@ private fun ExtensionContent(
                                 }
                             }
                         },
+                        onClickItemUntrust = {
+                            if (inSelection && isTrustable) {
+                                onToggleSelection(it.pkgName)
+                            } else {
+                                onUntrustExtension(it)
+                            }
+                        },
                         onClickItemCancel = onClickItemCancel,
                         onClickItemAction = {
                             if (inSelection && isTrustable) {
@@ -433,6 +443,7 @@ private fun ExtensionItem(
     onClickItemAction: (MangaExtension) -> Unit,
     onClickItemSecondaryAction: (MangaExtension) -> Unit,
     modifier: Modifier = Modifier,
+    onClickItemUntrust: (MangaExtension.Installed) -> Unit = {},
 ) {
     val (extension, installStep) = item
     BaseBrowseItem(
@@ -469,6 +480,7 @@ private fun ExtensionItem(
                 onClickItemCancel = onClickItemCancel,
                 onClickItemAction = onClickItemAction,
                 onClickItemSecondaryAction = onClickItemSecondaryAction,
+                onClickItemUntrust = onClickItemUntrust,
             )
         },
     ) {
@@ -555,6 +567,7 @@ private fun ExtensionItemActions(
     onClickItemCancel: (MangaExtension) -> Unit = {},
     onClickItemAction: (MangaExtension) -> Unit = {},
     onClickItemSecondaryAction: (MangaExtension) -> Unit = {},
+    onClickItemUntrust: (MangaExtension.Installed) -> Unit = {},
 ) {
     val isIdle = installStep.isCompleted()
 
@@ -582,6 +595,13 @@ private fun ExtensionItemActions(
             installStep == InstallStep.Idle -> {
                 when (extension) {
                     is MangaExtension.Installed -> {
+                        IconButton(onClick = { onClickItemUntrust(extension) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.GppBad,
+                                contentDescription = "Untrust",
+                            )
+                        }
+
                         IconButton(onClick = { onClickItemSecondaryAction(extension) }) {
                             Icon(
                                 imageVector = Icons.Outlined.Settings,

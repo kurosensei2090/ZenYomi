@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.GetApp
+import androidx.compose.material.icons.outlined.GppBad
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
@@ -93,6 +94,7 @@ fun AnimeExtensionScreen(
     onUninstallExtension: (AnimeExtension) -> Unit,
     onUpdateExtension: (AnimeExtension.Installed) -> Unit,
     onTrustExtension: (AnimeExtension.Untrusted) -> Unit,
+    onUntrustExtension: (AnimeExtension.Installed) -> Unit = {},
     onOpenExtension: (AnimeExtension.Installed) -> Unit,
     onClickUpdateAll: () -> Unit,
     onRefresh: () -> Unit,
@@ -167,6 +169,7 @@ private fun AnimeExtensionContent(
     onUninstallExtension: (AnimeExtension) -> Unit,
     onUpdateExtension: (AnimeExtension.Installed) -> Unit,
     onTrustExtension: (AnimeExtension.Untrusted) -> Unit,
+    onUntrustExtension: (AnimeExtension.Installed) -> Unit = {},
     onOpenExtension: (AnimeExtension.Installed) -> Unit,
     onClickUpdateAll: () -> Unit,
     onTrustAllUntrusted: () -> Unit,
@@ -305,6 +308,13 @@ private fun AnimeExtensionContent(
                                 }
                             }
                         },
+                        onClickItemUntrust = {
+                            if (inSelection && isTrustable) {
+                                onToggleSelection(it.pkgName)
+                            } else {
+                                onUntrustExtension(it)
+                            }
+                        },
                         onClickItemCancel = onClickItemCancel,
                         onClickItemAction = {
                             if (inSelection && isTrustable) {
@@ -379,6 +389,7 @@ private fun AnimeExtensionItem(
     onClickItemAction: (AnimeExtension) -> Unit,
     modifier: Modifier = Modifier,
     onClickItemSecondaryAction: (AnimeExtension) -> Unit,
+    onClickItemUntrust: (AnimeExtension.Installed) -> Unit = {},
 ) {
     val (extension, installStep) = item
     BaseBrowseItem(
@@ -415,6 +426,7 @@ private fun AnimeExtensionItem(
                 onClickItemCancel = onClickItemCancel,
                 onClickItemAction = onClickItemAction,
                 onClickItemSecondaryAction = onClickItemSecondaryAction,
+                onClickItemUntrust = onClickItemUntrust,
             )
         },
     ) {
@@ -525,6 +537,7 @@ private fun AnimeExtensionItemActions(
     onClickItemCancel: (AnimeExtension) -> Unit = {},
     onClickItemAction: (AnimeExtension) -> Unit = {},
     onClickItemSecondaryAction: (AnimeExtension) -> Unit = {},
+    onClickItemUntrust: (AnimeExtension.Installed) -> Unit = {},
 ) {
     val isIdle = installStep.isCompleted()
 
@@ -552,6 +565,13 @@ private fun AnimeExtensionItemActions(
             installStep == InstallStep.Idle -> {
                 when (extension) {
                     is AnimeExtension.Installed -> {
+                        IconButton(onClick = { onClickItemUntrust(extension) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.GppBad,
+                                contentDescription = "Untrust",
+                            )
+                        }
+
                         IconButton(onClick = { onClickItemSecondaryAction(extension) }) {
                             Icon(
                                 imageVector = Icons.Outlined.Settings,
