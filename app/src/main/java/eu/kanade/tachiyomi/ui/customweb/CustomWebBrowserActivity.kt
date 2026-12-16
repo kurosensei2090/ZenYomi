@@ -1,10 +1,14 @@
 package eu.kanade.tachiyomi.ui.customweb
 
 import android.annotation.SuppressLint
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -30,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GppGood
 import androidx.compose.material.icons.outlined.GppMaybe
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -59,16 +64,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.lifecycleScope
 import eu.kanade.presentation.theme.TachiyomiTheme
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.player.ExoPlayerActivity
 import eu.kanade.tachiyomi.ui.player.PlayerActivity
 import eu.kanade.tachiyomi.ui.webview.WebViewAdBlocker
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Request
 import org.json.JSONArray
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.io.File
 
 private data class DetectedStream(
     val url: String,
+    val label: String,
+    val referer: String,
+    val userAgent: String,
+)
+
+private data class DetectedSubtitle(
+    val url: String,
+    val ext: String,
     val label: String,
     val referer: String,
     val userAgent: String,
@@ -83,7 +105,7 @@ class CustomWebBrowserActivity : BaseActivity() {
 
     private var webViewRef: WebView? = null
     private val detectedStreams = mutableStateListOf<DetectedStream>()
-    private val detectedSubtitles = mutableStateListOf<String>()
+    private val detectedSubtitles = mutableStateListOf<DetectedSubtitle>()
 
     private val currentTitleState = mutableStateOf("")
     private val currentUrlState = mutableStateOf("")
@@ -146,17 +168,17 @@ class CustomWebBrowserActivity : BaseActivity() {
         if (showStreamsDialog) {
             AlertDialog(
                 onDismissRequest = { showStreamsDialog = false },
-                title = { Text("Detected Video Streams (${detectedStreams.size})") },
+                title = { Text("Streams (${detectedStreams.size}) & Subtitles (${detectedSubtitles.size})") },
                 text = {
-                    if (detectedStreams.isEmpty()) {
+                    if (detectedStreams.isEmpty() && detectedSubtitles.isEmpty()) {
                         Text(
-                            "No video stream detected yet. Tap play on the video player inside the page and wait a moment.",
+                            "No video stream or subtitle detected yet. Tap play on the video player inside the page and wait a moment.",
                         )
                     } else {
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 340.dp),
+                                .heightIn(max = 360.dp),
                         ) {
                             items(detectedStreams) { stream ->
                                 ListItem(
@@ -177,6 +199,31 @@ class CustomWebBrowserActivity : BaseActivity() {
                                     supportingContent = {
                                         Text(
                                             text = stream.url,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    },
+                                )
+                            }
+                            items(detectedSubtitles) { sub ->
+                                ListItem(
+                                    modifier = Modifier.clickable {
+                                        downloadSubtitleFile(sub)
+                                    },
+                                    leadingContent = {
+                                        Icon(Icons.Outlined.Download, contentDescription = "Download Subtitle")
+                                    },
+                                    headlineContent = {
+                                        Text(
+                                            text = "${sub.label} (Download .${sub.ext})",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            text = sub.url,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                             style = MaterialTheme.typography.bodySmall,
@@ -501,9 +548,11 @@ class CustomWebBrowserActivity : BaseActivity() {
                 }
             }
             clean.endsWith(".srt") || clean.endsWith(".vtt") || clean.endsWith(".ass") -> {
+                val ext = clean.substringAfterLast('.')
+                val fileName = clean.substringAfterLast('/').ifBlank { "subtitle.$ext" }
                 runOnUiThread {
-                    if (detectedSubtitles.none { it == url }) {
-                        detectedSubtitles.add(url)
+                    if (detectedSubtitles.none { it.url == url }) {
+                        detectedSubtitles.add(DetectedSubtitle(url, ext, fileName, referer, userAgent))
                     }
                 }
             }
@@ -574,13 +623,14 @@ class CustomWebBrowserActivity : BaseActivity() {
             headersMap["Cookie"] = cookies
         }
         val title = currentTitleState.value.ifBlank { "Web Stream" }
+        val subtitleUrls = ArrayList(detectedSubtitles.map { it.url })
         val intent = if (useMpv) {
             PlayerActivity.newDirectStreamIntent(
                 context = this,
                 streamUrl = stream.url,
                 title = title,
                 headers = headersMap,
-                subtitleUrls = ArrayList(detectedSubtitles),
+                subtitleUrls = subtitleUrls,
             )
         } else {
             ExoPlayerActivity.newDirectStreamIntent(
@@ -588,11 +638,75 @@ class CustomWebBrowserActivity : BaseActivity() {
                 streamUrl = stream.url,
                 title = title,
                 headers = headersMap,
-                subtitleUrls = ArrayList(detectedSubtitles),
+                subtitleUrls = subtitleUrls,
             )
         }
         startActivity(intent)
         toast(if (useMpv) "Opening stream in MPV..." else "Opening stream in ExoPlayer...")
+    }
+
+    private fun downloadSubtitleFile(sub: DetectedSubtitle) {
+        toast("Downloading .${sub.ext} subtitle...")
+        lifecycleScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                val client = Injekt.get<NetworkHelper>().client
+                val reqBuilder = Request.Builder().url(sub.url)
+                if (sub.referer.isNotBlank()) reqBuilder.header("Referer", sub.referer)
+                if (sub.userAgent.isNotBlank()) reqBuilder.header("User-Agent", sub.userAgent)
+                val cookies = runCatching { CookieManager.getInstance().getCookie(sub.url) }.getOrNull()
+                if (!cookies.isNullOrBlank()) reqBuilder.header("Cookie", cookies)
+
+                val bytes = client.newCall(reqBuilder.build()).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        throw IllegalStateException("HTTP ${resp.code}")
+                    }
+                    resp.body.bytes()
+                }
+                if (bytes.isEmpty()) throw IllegalStateException("Empty subtitle file")
+
+                val safeBase = currentTitleState.value
+                    .ifBlank { sub.label.substringBeforeLast('.') }
+                    .replace(Regex("""[^\p{L}\p{N}._-]+"""), "_")
+                    .trim('_')
+                    .take(40)
+                    .ifBlank { "subtitle" }
+                val fileName = "${safeBase}_${System.currentTimeMillis() % 100000}.${sub.ext}"
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val mime = when (sub.ext) {
+                        "vtt" -> "text/vtt"
+                        "srt" -> "application/x-subrip"
+                        else -> "text/plain"
+                    }
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(MediaStore.Downloads.MIME_TYPE, mime)
+                        put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/ZenYomi")
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Unable to create download file")
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: throw IllegalStateException("Unable to write download file")
+                    "Downloads/ZenYomi/$fileName"
+                } else {
+                    @Suppress("DEPRECATION")
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "ZenYomi",
+                    ).apply { mkdirs() }
+                    val outFile = File(dir, fileName)
+                    outFile.writeBytes(bytes)
+                    "Downloads/ZenYomi/$fileName"
+                }
+            }
+            withContext(Dispatchers.Main) {
+                result.onSuccess { savedPath ->
+                    toast("Saved subtitle to $savedPath")
+                }.onFailure { err ->
+                    toast("Subtitle download failed: ${err.message}")
+                }
+            }
+        }
     }
 
     companion object {
