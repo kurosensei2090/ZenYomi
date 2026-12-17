@@ -122,14 +122,37 @@ object WebViewAdBlocker {
         return isAdOrTrackerUrl(url)
     }
 
+    fun isSameSiteHost(urlA: String, urlB: String): Boolean {
+        val hostA = runCatching { Uri.parse(urlA.lowercase()).host.orEmpty() }.getOrDefault("").removePrefix("www.")
+        val hostB = runCatching { Uri.parse(urlB.lowercase()).host.orEmpty() }.getOrDefault("").removePrefix("www.")
+        if (hostA.isBlank() || hostB.isBlank()) return false
+        return hostA == hostB || hostA.endsWith(".$hostB") || hostB.endsWith(".$hostA")
+    }
+
     fun emptyResponse(): WebResourceResponse {
         return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+    }
+
+    fun emptyResponseFor(url: String): WebResourceResponse {
+        val clean = url.lowercase().substringBefore('?').substringBefore('#')
+        return if (clean.endsWith(".js")) {
+            WebResourceResponse(
+                "application/javascript",
+                "utf-8",
+                ByteArrayInputStream("/* ok */".toByteArray(Charsets.UTF_8)),
+            )
+        } else {
+            emptyResponse()
+        }
     }
 
     val POPUP_AND_AD_CLEANUP_JS: String = """
         (function() {
             try {
                 window.open = function() { return null; };
+                window.canRunAds = true;
+                window.adblock = false;
+                window.isAdBlockActive = false;
                 if (!document.getElementById('zenyomi-adblock-css')) {
                     var style = document.createElement('style');
                     style.id = 'zenyomi-adblock-css';
@@ -141,11 +164,7 @@ object WebViewAdBlocker {
                         'iframe[src*="popads"]',
                         'iframe[src*="adserver"]',
                         'iframe[src*="admaven"]',
-                        'ins.adsbygoogle',
-                        '.adsbygoogle',
-                        '[id^="ads_"]',
                         '[id*="popunder"]',
-                        '.ad-banner',
                         '.popup-ad'
                     ].join(',') + ' { display: none !important; visibility: hidden !important; pointer-events: none !important; }';
                     (document.head || document.documentElement).appendChild(style);

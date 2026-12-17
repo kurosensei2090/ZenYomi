@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GppGood
 import androidx.compose.material.icons.outlined.GppMaybe
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.ViewList
@@ -110,6 +111,8 @@ class CustomWebBrowserActivity : BaseActivity() {
 
     private val currentTitleState = mutableStateOf("")
     private val currentUrlState = mutableStateOf("")
+    private var initialSiteUrl: String = ""
+    private var lastSafeSiteUrl: String = ""
     private val loadingProgressState = mutableIntStateOf(0)
     private val adBlockEnabledState = mutableStateOf(true)
 
@@ -124,17 +127,14 @@ class CustomWebBrowserActivity : BaseActivity() {
         }
         currentTitleState.value = initialTitle.ifBlank { initialUrl }
         currentUrlState.value = initialUrl
+        initialSiteUrl = initialUrl
+        lastSafeSiteUrl = initialUrl
 
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    val wv = webViewRef
-                    if (wv != null && wv.canGoBack()) {
-                        wv.goBack()
-                    } else {
-                        finish()
-                    }
+                    navigateBackSafely()
                 }
             },
         )
@@ -358,20 +358,21 @@ class CustomWebBrowserActivity : BaseActivity() {
                             }
                         },
                         navigationIcon = {
-                            IconButton(
-                                onClick = {
-                                    val wv = webViewRef
-                                    if (wv != null && wv.canGoBack()) {
-                                        wv.goBack()
-                                    } else {
-                                        finish()
-                                    }
-                                },
-                            ) {
+                            IconButton(onClick = { navigateBackSafely() }) {
                                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
                             }
                         },
                         actions = {
+                            IconButton(
+                                onClick = {
+                                    val target = lastSafeSiteUrl.ifBlank { initialSiteUrl }
+                                    if (target.isNotBlank()) {
+                                        webViewRef?.loadUrl(target)
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.Outlined.Home, contentDescription = "Return to Site")
+                            }
                             IconButton(
                                 onClick = {
                                     val next = !adBlockEnabled
@@ -478,6 +479,9 @@ class CustomWebBrowserActivity : BaseActivity() {
                                     super.onPageStarted(view, url, favicon)
                                     if (!url.isNullOrBlank() && url != currentUrlState.value) {
                                         currentUrlState.value = url
+                                        if (WebViewAdBlocker.isSameSiteHost(url, initialSiteUrl)) {
+                                            lastSafeSiteUrl = url
+                                        }
                                         detectedStreams.clear()
                                         detectedSubtitles.clear()
                                         parsedPlaylists.clear()
@@ -488,6 +492,9 @@ class CustomWebBrowserActivity : BaseActivity() {
                                     super.onPageFinished(view, url)
                                     if (!url.isNullOrBlank()) {
                                         currentUrlState.value = url
+                                        if (WebViewAdBlocker.isSameSiteHost(url, initialSiteUrl)) {
+                                            lastSafeSiteUrl = url
+                                        }
                                     }
                                     if (adBlockEnabledState.value) {
                                         view?.evaluateJavascript(WebViewAdBlocker.POPUP_AND_AD_CLEANUP_JS, null)
@@ -500,8 +507,15 @@ class CustomWebBrowserActivity : BaseActivity() {
                                     request: WebResourceRequest?,
                                 ): Boolean {
                                     val reqUrl = request?.url?.toString().orEmpty()
-                                    if (adBlockEnabledState.value && reqUrl.isNotBlank() && WebViewAdBlocker.isBlockedNavigationUrl(reqUrl)) {
-                                        return true
+                                    if (adBlockEnabledState.value && reqUrl.isNotBlank()) {
+                                        if (WebViewAdBlocker.isBlockedNavigationUrl(reqUrl)) {
+                                            return true
+                                        }
+                                        val isMainFrame = request?.isForMainFrame == true
+                                        if (isMainFrame && !WebViewAdBlocker.isSameSiteHost(reqUrl, initialSiteUrl)) {
+                                            runOnUiThread { toast("Blocked popup redirect") }
+                                            return true
+                                        }
                                     }
                                     return super.shouldOverrideUrlLoading(view, request)
                                 }
@@ -518,7 +532,7 @@ class CustomWebBrowserActivity : BaseActivity() {
                                             ?: currentUrlState.value
                                         inspectNetworkUrl(reqUrl, ref, ua)
                                         if (adBlockEnabledState.value && WebViewAdBlocker.isAdOrTrackerUrl(reqUrl)) {
-                                            return WebViewAdBlocker.emptyResponse()
+                                            return WebViewAdBlocker.emptyResponseFor(reqUrl)
                                         }
                                     }
                                     return super.shouldInterceptRequest(view, request)
@@ -531,6 +545,24 @@ class CustomWebBrowserActivity : BaseActivity() {
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+        }
+    }
+
+    private fun navigateBackSafely() {
+        val wv = webViewRef
+        if (wv == null) {
+            finish()
+            return
+        }
+        val cur = currentUrlState.value
+        if (!WebViewAdBlocker.isSameSiteHost(cur, initialSiteUrl) && lastSafeSiteUrl.isNotBlank()) {
+            wv.loadUrl(lastSafeSiteUrl)
+            return
+        }
+        if (wv.canGoBack()) {
+            wv.goBack()
+        } else {
+            finish()
         }
     }
 

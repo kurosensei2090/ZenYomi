@@ -150,7 +150,7 @@ fun WebViewScreenContent(
             ): WebResourceResponse? {
                 val reqUrl = request?.url?.toString().orEmpty()
                 if (adBlockEnabled && reqUrl.isNotBlank() && WebViewAdBlocker.isAdOrTrackerUrl(reqUrl)) {
-                    return WebViewAdBlocker.emptyResponse()
+                    return WebViewAdBlocker.emptyResponseFor(reqUrl)
                 }
                 return super.shouldInterceptRequest(view, request)
             }
