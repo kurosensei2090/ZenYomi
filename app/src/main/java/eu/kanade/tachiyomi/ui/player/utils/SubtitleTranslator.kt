@@ -7,11 +7,16 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.FFmpegKitConfig
+import com.arthenica.ffmpegkit.ReturnCode
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -145,11 +150,16 @@ object SubtitleTranslator {
         sourceHeaders: Headers? = null,
         defaultUserAgent: String? = null,
     ): ByteArray {
-        return if (url.startsWith("file://") || url.startsWith("content://")) {
-            val uri = Uri.parse(url)
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: File(uri.path ?: "").takeIf { it.exists() }?.readBytes()
-                ?: throw IllegalStateException("Unable to read subtitle file")
+        return if (url.startsWith("file://") || url.startsWith("content://") || url.startsWith("/")) {
+            if (url.startsWith("/")) {
+                File(url).takeIf { it.exists() }?.readBytes()
+                    ?: throw IllegalStateException("Unable to read subtitle file")
+            } else {
+                val uri = Uri.parse(url)
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: File(uri.path ?: "").takeIf { it.exists() }?.readBytes()
+                    ?: throw IllegalStateException("Unable to read subtitle file")
+            }
         } else {
             val requestBuilder = Request.Builder().url(url)
             sourceHeaders?.forEach { (k, v) -> requestBuilder.header(k, v) }
@@ -189,6 +199,144 @@ object SubtitleTranslator {
                 ?: throw IllegalStateException("Unable to save subtitle to Downloads")
         } finally {
             tmpFile.delete()
+        }
+    }
+
+    suspend fun extractEmbeddedSubtitleToDownloads(
+        context: Context,
+        videoUrl: String,
+        embeddedSubIndex: Int,
+        label: String,
+        codecHint: String? = null,
+        headers: Headers? = null,
+        sourceHeaders: Headers? = null,
+        defaultUserAgent: String? = null,
+    ): String = withContext(Dispatchers.IO) {
+        if (videoUrl.isBlank()) throw IllegalStateException("No video source available")
+        if (embeddedSubIndex < 0) throw IllegalStateException("Invalid embedded subtitle index")
+
+        val codecLower = codecHint?.lowercase().orEmpty()
+        if (
+            codecLower.contains("pgs") ||
+            codecLower.contains("dvd_sub") ||
+            codecLower.contains("dvb_sub") ||
+            codecLower.contains("vobsub") ||
+            codecLower.contains("xsub")
+        ) {
+            throw IllegalStateException("Image-based subtitles ($codecHint) cannot be saved as text")
+        }
+
+        val inputPath = when {
+            videoUrl.startsWith("content://") ->
+                FFmpegKitConfig.getSafParameterForRead(context, Uri.parse(videoUrl))
+            videoUrl.startsWith("file://") ->
+                Uri.parse(videoUrl).path ?: videoUrl
+            else -> videoUrl
+        }
+
+        val mergedHeaders = linkedMapOf<String, String>()
+        sourceHeaders?.forEach { (k, v) -> mergedHeaders[k] = v }
+        headers?.forEach { (k, v) -> mergedHeaders[k] = v }
+        val uaKey = mergedHeaders.keys.firstOrNull { it.equals("User-Agent", ignoreCase = true) }
+        val userAgent = (if (uaKey != null) mergedHeaders.remove(uaKey) else null)
+            ?: defaultUserAgent.orEmpty()
+        val headersString = mergedHeaders.entries.joinToString("") { (k, v) -> "$k: $v\r\n" }
+
+        val (primaryExt, primaryCodec) = when {
+            codecLower.contains("ass") || codecLower.contains("ssa") -> "ass" to "copy"
+            codecLower.contains("webvtt") || codecLower.contains("vtt") -> "vtt" to "copy"
+            codecLower.contains("subrip") || codecLower.contains("srt") -> "srt" to "copy"
+            else -> "srt" to "srt"
+        }
+
+        var activeExt = primaryExt
+        var activeFile = File.createTempFile("sub_ext_", ".$activeExt", context.cacheDir)
+        var fallbackFile: File? = null
+        try {
+            var returnCode = runFfmpegSubtitleExtract(
+                inputPath = inputPath,
+                embeddedSubIndex = embeddedSubIndex,
+                codec = primaryCodec,
+                outFile = activeFile,
+                userAgent = userAgent,
+                headersString = headersString,
+            )
+            if ((!ReturnCode.isSuccess(returnCode) || activeFile.length() == 0L) && primaryCodec == "copy") {
+                activeExt = "srt"
+                fallbackFile = File.createTempFile("sub_ext_fb_", ".srt", context.cacheDir)
+                activeFile = fallbackFile
+                returnCode = runFfmpegSubtitleExtract(
+                    inputPath = inputPath,
+                    embeddedSubIndex = embeddedSubIndex,
+                    codec = "srt",
+                    outFile = activeFile,
+                    userAgent = userAgent,
+                    headersString = headersString,
+                )
+            }
+            if (!ReturnCode.isSuccess(returnCode) || !activeFile.exists() || activeFile.length() == 0L) {
+                throw IllegalStateException("Failed to extract subtitle track")
+            }
+            val nameHint = label.ifBlank { "Subtitle" }
+            val displayTitle = "${nameHint.substringBeforeLast('.')}_${System.currentTimeMillis() % 100000}"
+            exportToDownloads(context, activeFile, displayTitle, activeExt)
+                ?: throw IllegalStateException("Unable to save subtitle to Downloads")
+        } finally {
+            activeFile.delete()
+            fallbackFile?.delete()
+        }
+    }
+
+    private suspend fun runFfmpegSubtitleExtract(
+        inputPath: String,
+        embeddedSubIndex: Int,
+        codec: String,
+        outFile: File,
+        userAgent: String,
+        headersString: String,
+    ): ReturnCode? = suspendCancellableCoroutine { continuation ->
+        val isHttp = inputPath.startsWith("http://") || inputPath.startsWith("https://")
+        val args = buildList {
+            add("-y")
+            add("-protocol_whitelist")
+            add("file,http,https,tcp,tls,crypto,data")
+            if (isHttp) {
+                add("-reconnect")
+                add("1")
+                add("-reconnect_at_eof")
+                add("1")
+                add("-reconnect_streamed")
+                add("1")
+                add("-reconnect_delay_max")
+                add("5")
+                if (userAgent.isNotBlank()) {
+                    add("-user_agent")
+                    add(userAgent)
+                }
+                if (headersString.isNotBlank()) {
+                    add("-headers")
+                    add(headersString)
+                }
+            }
+            add("-i")
+            add(inputPath)
+            add("-vn")
+            add("-an")
+            add("-dn")
+            add("-map")
+            add("0:s:$embeddedSubIndex")
+            add("-c:s")
+            add(codec)
+            add(outFile.absolutePath)
+        }.toTypedArray()
+
+        val session = FFmpegKit.executeWithArgumentsAsync(args) { completed ->
+            if (continuation.isActive) {
+                continuation.resume(completed.returnCode)
+            }
+        }
+        continuation.invokeOnCancellation {
+            session.cancel()
         }
     }
 
@@ -272,7 +420,7 @@ object SubtitleTranslator {
 
     private fun exportToDownloads(context: Context, sourceFile: File, displayTitle: String, ext: String): String? {
         return try {
-            val safeTitle = displayTitle.replace(Regex("[^a-zA-Z0-9._\\-\\[\\] ]"), "_").take(80).trim()
+            val safeTitle = displayTitle.replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1F]"), "_").take(80).trim()
             val fileName = "$safeTitle.$ext"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val resolver = context.contentResolver

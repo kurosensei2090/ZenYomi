@@ -195,6 +195,9 @@ data class ExoTrackInfo(
     val name: String,
     val language: String,
     val isSelected: Boolean,
+    val sourceUrl: String? = null,
+    val embeddedSubIndex: Int = -1,
+    val mimeType: String? = null,
 )
 
 /**
@@ -691,6 +694,8 @@ class ExoPlayerActivity : BaseActivity() {
                         else -> MimeTypes.APPLICATION_SUBRIP
                     }
                     val subConfig = MediaItem.SubtitleConfiguration.Builder(Uri.parse(track.url))
+                        .setId(track.url)
+                        .setLabel(track.lang)
                         .setMimeType(mimeType)
                         .setLanguage(track.lang)
                         .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
@@ -929,6 +934,59 @@ class ExoPlayerActivity : BaseActivity() {
         }
     }
 
+    private fun downloadExoSubtitleTrack(sub: ExoTrackInfo) {
+        val httpSource = currentAnime?.let { sourceManager.get(it.source) } as? AnimeHttpSource
+        val client = httpSource?.client ?: networkHelper.client
+        val videoHeaders = currentVideo?.headers
+        val sourceHeaders = httpSource?.headers
+        val defaultUa = networkHelper.defaultUserAgentProvider()
+        val animeName = currentAnime?.title.orEmpty()
+        val epName = currentEpisode?.name.orEmpty()
+        val trackDesc = listOf(sub.name, sub.language)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" ")
+            .ifBlank { "Subtitle" }
+        val label = listOf(animeName, epName, trackDesc).filter { it.isNotBlank() }.joinToString(" - ")
+
+        lifecycleScope.launch {
+            try {
+                val savedPath = if (!sub.sourceUrl.isNullOrBlank()) {
+                    toast("Downloading subtitle...")
+                    SubtitleTranslator.downloadOriginalSubtitleToDownloads(
+                        context = this@ExoPlayerActivity,
+                        client = client,
+                        url = sub.sourceUrl,
+                        label = label,
+                        headers = videoHeaders,
+                        sourceHeaders = sourceHeaders,
+                        defaultUserAgent = defaultUa,
+                    )
+                } else {
+                    val videoUrl = currentVideo?.videoUrl.orEmpty()
+                    if (videoUrl.isBlank() || sub.embeddedSubIndex < 0) {
+                        throw IllegalStateException("Subtitle track source is unavailable")
+                    }
+                    toast("Extracting subtitle...")
+                    SubtitleTranslator.extractEmbeddedSubtitleToDownloads(
+                        context = this@ExoPlayerActivity,
+                        videoUrl = videoUrl,
+                        embeddedSubIndex = sub.embeddedSubIndex,
+                        label = label,
+                        codecHint = sub.mimeType,
+                        headers = videoHeaders,
+                        sourceHeaders = sourceHeaders,
+                        defaultUserAgent = defaultUa,
+                    )
+                }
+                toast("Saved subtitle to $savedPath")
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to download subtitle track" }
+                toast("Subtitle download failed: ${e.message}")
+            }
+        }
+    }
+
     private fun translateSourceSubtitle(track: Track, targetLang: String) {
         if (isTranslatingSubtitlesState.value) return
         Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().set(targetLang)
@@ -1074,6 +1132,12 @@ class ExoPlayerActivity : BaseActivity() {
                             val subs = mutableListOf<ExoTrackInfo>()
                             val audios = mutableListOf<ExoTrackInfo>()
                             val videos = mutableListOf<ExoVideoQualityInfo>()
+                            var embeddedSubIdx = 0
+                            val savedEpId = currentEpisode?.id ?: episodeId
+                            val savedSubFiles = SubtitleTranslator.getSavedTranslatedForEpisode(
+                                this@ExoPlayerActivity,
+                                savedEpId,
+                            ).associateBy { it.nameWithoutExtension }
 
                             for (group in tracks.groups) {
                                 val type = group.type
@@ -1085,7 +1149,36 @@ class ExoPlayerActivity : BaseActivity() {
                                         val lang = format.language?.uppercase() ?: ""
                                         val label = format.label ?: format.id ?: if (lang.isNotEmpty()) lang else "Subtitle ${subs.size + 1}"
                                         val selected = group.isTrackSelected(i)
-                                        subs.add(ExoTrackInfo(group, i, label, lang, selected))
+                                        val idStr = format.id.orEmpty()
+                                        val isUrlSource = idStr.startsWith("http://") ||
+                                            idStr.startsWith("https://") ||
+                                            idStr.startsWith("content://") ||
+                                            idStr.startsWith("file://") ||
+                                            idStr.startsWith("/")
+                                        val savedMatch = savedSubFiles[idStr] ?: savedSubFiles[format.label.orEmpty()]
+                                        val extConfigMatch = externalSubtitleConfigs.firstOrNull {
+                                            (it.id != null && it.id == format.id) ||
+                                                (it.label != null && it.label == format.label)
+                                        }
+                                        val resolvedSourceUrl = when {
+                                            isUrlSource -> idStr
+                                            savedMatch != null -> Uri.fromFile(savedMatch).toString()
+                                            extConfigMatch != null -> extConfigMatch.uri.toString()
+                                            else -> null
+                                        }
+                                        val embIdx = if (resolvedSourceUrl == null) embeddedSubIdx++ else -1
+                                        subs.add(
+                                            ExoTrackInfo(
+                                                group = group,
+                                                trackIndex = i,
+                                                name = label,
+                                                language = lang,
+                                                isSelected = selected,
+                                                sourceUrl = resolvedSourceUrl,
+                                                embeddedSubIndex = embIdx,
+                                                mimeType = format.sampleMimeType,
+                                            ),
+                                        )
                                     }
                                 } else if (isAudio) {
                                     for (i in 0 until group.length) {
@@ -2998,6 +3091,17 @@ class ExoPlayerActivity : BaseActivity() {
                                                 text = "✓",
                                                 color = MaterialTheme.colorScheme.primary,
                                                 fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { downloadExoSubtitleTrack(sub) },
+                                            modifier = Modifier.size(32.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Download,
+                                                contentDescription = "Download subtitle",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp),
                                             )
                                         }
                                     }

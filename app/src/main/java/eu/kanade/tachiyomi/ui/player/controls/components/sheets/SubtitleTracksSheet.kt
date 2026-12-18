@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -83,6 +84,7 @@ fun SubtitlesSheet(
     onTranslateSubtitleFile: (Uri, String) -> Unit = { _, _ -> },
     onTranslateSourceSubtitle: (Track, String) -> Unit = { _, _ -> },
     onDownloadSourceSubtitle: (Track) -> Unit = {},
+    onDownloadTrack: (VideoTrack) -> Unit = {},
     hasSavedTranslations: Boolean = false,
     onClearSavedTranslations: () -> Unit = {},
 ) {
@@ -334,6 +336,7 @@ fun SubtitlesSheet(
                 title = getTrackTitle(track),
                 selected = selectedTracks.indexOf(track.id),
                 onClick = { onSelect(track.id) },
+                onDownload = { onDownloadTrack(track) },
             )
         },
         footer = {
@@ -358,6 +361,7 @@ fun SubtitleTrackRow(
     selected: Int, // -1 unselected, otherwise return 0 and 1 for the selected indices
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onDownload: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -374,14 +378,22 @@ fun SubtitleTrackRow(
             text = title,
             fontStyle = if (selected > -1) FontStyle.Italic else FontStyle.Normal,
             fontWeight = if (selected > -1) FontWeight.ExtraBold else FontWeight.Normal,
+            modifier = Modifier.weight(1f),
         )
-        Spacer(modifier = Modifier.weight(1f))
         if (selected != -1) {
             Text(
                 text = "#${selected + 1}",
                 fontStyle = if (selected > -1) FontStyle.Italic else FontStyle.Normal,
                 fontWeight = if (selected > -1) FontWeight.ExtraBold else FontWeight.Normal,
             )
+        }
+        if (onDownload != null) {
+            IconButton(onClick = onDownload) {
+                Icon(
+                    imageVector = Icons.Outlined.Download,
+                    contentDescription = "Download subtitle",
+                )
+            }
         }
     }
 }

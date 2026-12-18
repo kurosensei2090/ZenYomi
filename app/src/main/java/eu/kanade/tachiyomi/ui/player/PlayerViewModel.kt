@@ -433,6 +433,7 @@ class PlayerViewModel @JvmOverloads constructor(
                 VideoTrack(-1, activity.stringResource(MR.strings.off), null),
             )
             val videoQualities = mutableListOf<VideoQualityTrack>()
+            var embeddedSubIdx = 0
             try {
                 val tracksCount = MPVLib.getPropertyInt("track-list/count") ?: 0
                 for (i in 0..<tracksCount) {
@@ -454,7 +455,27 @@ class PlayerViewModel @JvmOverloads constructor(
                             }
                             videoQualities.add(VideoQualityTrack(id, label, w, h, bitrate, isSelected))
                         }
-                        "sub" -> subTracks.add(VideoTrack(id, getTrackTitle(i), getTrackLanguage(i)))
+                        "sub" -> {
+                            val isExternal = MPVLib.getPropertyBoolean("track-list/$i/external") ?: false
+                            val externalFilename = if (isExternal) {
+                                MPVLib.getPropertyString("track-list/$i/external-filename")
+                            } else {
+                                null
+                            }
+                            val codec = MPVLib.getPropertyString("track-list/$i/codec")
+                            val embIdx = if (!isExternal) embeddedSubIdx++ else -1
+                            subTracks.add(
+                                VideoTrack(
+                                    id = id,
+                                    name = getTrackTitle(i),
+                                    language = getTrackLanguage(i),
+                                    isExternal = isExternal,
+                                    externalFilename = externalFilename,
+                                    embeddedSubIndex = embIdx,
+                                    codec = codec,
+                                ),
+                            )
+                        }
                         "audio" -> audioTracks.add(VideoTrack(id, getTrackTitle(i), getTrackLanguage(i)))
                     }
                 }
@@ -523,6 +544,10 @@ class PlayerViewModel @JvmOverloads constructor(
         val id: Int,
         val name: String,
         val language: String?,
+        val isExternal: Boolean = false,
+        val externalFilename: String? = null,
+        val embeddedSubIndex: Int = -1,
+        val codec: String? = null,
     )
 
     fun loadChapters() {
@@ -673,6 +698,66 @@ class PlayerViewModel @JvmOverloads constructor(
                 }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to download source subtitle" }
+                withUIContext {
+                    activity.toast("Subtitle download failed: ${e.message}")
+                }
+            }
+        }
+    }
+
+    fun downloadVideoSubtitleTrack(track: VideoTrack) {
+        val networkHelper = Injekt.get<NetworkHelper>()
+        val httpSource = currentSource.value as? AnimeHttpSource
+        val client = httpSource?.client ?: networkHelper.client
+        val videoHeaders = currentVideo.value?.headers
+        val sourceHeaders = httpSource?.headers
+        val defaultUa = networkHelper.defaultUserAgentProvider()
+        val animeName = currentAnime.value?.title.orEmpty()
+        val epName = currentEpisode.value?.name.orEmpty()
+        val trackDesc = listOf(track.name, track.language.orEmpty())
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" ")
+            .ifBlank { "Track ${track.id}" }
+        val label = listOf(animeName, epName, trackDesc).filter { it.isNotBlank() }.joinToString(" - ")
+
+        viewModelScope.launchIO {
+            try {
+                val externalUrl = track.externalFilename?.takeIf { it.isNotBlank() }
+                val savedPath = if (track.isExternal && externalUrl != null) {
+                    withUIContext { activity.toast("Downloading subtitle...") }
+                    SubtitleTranslator.downloadOriginalSubtitleToDownloads(
+                        context = activity,
+                        client = client,
+                        url = externalUrl,
+                        label = label,
+                        headers = videoHeaders,
+                        sourceHeaders = sourceHeaders,
+                        defaultUserAgent = defaultUa,
+                    )
+                } else {
+                    val videoUrl = currentVideo.value?.videoUrl?.takeIf { it.isNotBlank() }
+                        ?: MPVLib.getPropertyString("path").orEmpty()
+                    if (videoUrl.isBlank() || track.embeddedSubIndex < 0) {
+                        throw IllegalStateException("Subtitle track source is unavailable")
+                    }
+                    withUIContext { activity.toast("Extracting subtitle...") }
+                    SubtitleTranslator.extractEmbeddedSubtitleToDownloads(
+                        context = activity,
+                        videoUrl = videoUrl,
+                        embeddedSubIndex = track.embeddedSubIndex,
+                        label = label,
+                        codecHint = track.codec,
+                        headers = videoHeaders,
+                        sourceHeaders = sourceHeaders,
+                        defaultUserAgent = defaultUa,
+                    )
+                }
+                withUIContext {
+                    activity.toast("Saved subtitle to $savedPath")
+                }
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to download video subtitle track" }
                 withUIContext {
                     activity.toast("Subtitle download failed: ${e.message}")
                 }
