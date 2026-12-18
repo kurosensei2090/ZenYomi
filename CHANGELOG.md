@@ -55,6 +55,7 @@ ZenYomi v1.0.9 adds automatic background updates for installed CloudStream plugi
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 144** | `5c8626f` | Add inline **Download** buttons on detected external and embedded subtitle tracks in MPV and ExoPlayer (Issue #96) |
 | **Build 143** | `9402183` | Add **Download source subtitle...** in MPV and ExoPlayer to save `.ass` / `.srt` / `.vtt` subtitles in original format (Issue #94) |
 | **Build 142** | `8e7529e` | Bypass anti-adblock bait detection, block off-site popup redirects, and add Home/safe Back navigation in Custom Web Sites (Issue #96) |
 | **Build 141** | `737cb99` | Upgrade WebView ad/popup blocker (`MutationObserver`), expand episode/HLS quality/subtitle detection, and fix MPV video surface sync |
