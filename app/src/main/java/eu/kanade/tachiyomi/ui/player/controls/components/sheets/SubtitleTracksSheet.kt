@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
@@ -81,12 +82,14 @@ fun SubtitlesSheet(
     translationProgress: Pair<Int, Int> = 0 to 0,
     onTranslateSubtitleFile: (Uri, String) -> Unit = { _, _ -> },
     onTranslateSourceSubtitle: (Track, String) -> Unit = { _, _ -> },
+    onDownloadSourceSubtitle: (Track) -> Unit = {},
     hasSavedTranslations: Boolean = false,
     onClearSavedTranslations: () -> Unit = {},
 ) {
     var showTranslatorMenu by remember { mutableStateOf(false) }
     var showTranslateFileDialog by remember { mutableStateOf(false) }
     var showTranslateSourceDialog by remember { mutableStateOf(false) }
+    var showDownloadSourceDialog by remember { mutableStateOf(false) }
     var showEngineDialog by remember { mutableStateOf(false) }
     var pendingTargetLang by remember { mutableStateOf(initialTranslateLang) }
     val subtitlePreferences = remember { Injekt.get<SubtitlePreferences>() }
@@ -148,6 +151,20 @@ fun SubtitlesSheet(
                             Icon(imageVector = Icons.Outlined.Translate, contentDescription = null)
                             Text(text = "Translate source subtitle...")
                         }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showTranslatorMenu = false
+                                    showDownloadSourceDialog = true
+                                }
+                                .height(48.dp),
+                            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(imageVector = Icons.Outlined.Download, contentDescription = null)
+                            Text(text = "Download source subtitle...")
+                        }
                     }
                     if (hasSavedTranslations) {
                         Row(
@@ -170,6 +187,38 @@ fun SubtitlesSheet(
             confirmButton = {
                 TextButton(onClick = { showTranslatorMenu = false }) {
                     Text(text = "Close")
+                }
+            },
+        )
+    }
+
+    if (showDownloadSourceDialog) {
+        AlertDialog(
+            onDismissRequest = { showDownloadSourceDialog = false },
+            title = { Text(text = "Download Source Subtitle") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall)) {
+                    sourceTracks.forEach { track ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showDownloadSourceDialog = false
+                                    onDownloadSourceSubtitle(track)
+                                }
+                                .height(44.dp),
+                            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(imageVector = Icons.Outlined.Download, contentDescription = null)
+                            Text(text = track.lang.ifBlank { "Subtitle" })
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDownloadSourceDialog = false }) {
+                    Text(text = "Cancel")
                 }
             },
         )
@@ -260,6 +309,16 @@ fun SubtitlesSheet(
                             ) {
                                 Icon(imageVector = Icons.Outlined.Translate, contentDescription = null)
                                 Text(text = "Translate ($engineName)")
+                            }
+                        }
+                    } else if (sourceTracks.isNotEmpty()) {
+                        TextButton(onClick = { showDownloadSourceDialog = true }) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                            ) {
+                                Icon(imageVector = Icons.Outlined.Download, contentDescription = null)
+                                Text(text = "Download")
                             }
                         }
                     }

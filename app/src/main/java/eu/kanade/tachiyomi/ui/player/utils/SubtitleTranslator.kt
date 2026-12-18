@@ -137,19 +137,15 @@ object SubtitleTranslator {
         translateBytes(context, client, rawBytes, displayName, targetLang, episodeId, onProgress)
     }
 
-    suspend fun translateFromUrl(
+    private fun fetchRawBytes(
         context: Context,
         client: OkHttpClient,
         url: String,
-        label: String,
-        targetLang: String,
         headers: Headers? = null,
         sourceHeaders: Headers? = null,
         defaultUserAgent: String? = null,
-        episodeId: Long? = null,
-        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-    ): TranslatedSubtitleResult = withContext(Dispatchers.IO) {
-        val rawBytes = if (url.startsWith("file://") || url.startsWith("content://")) {
+    ): ByteArray {
+        return if (url.startsWith("file://") || url.startsWith("content://")) {
             val uri = Uri.parse(url)
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: File(uri.path ?: "").takeIf { it.exists() }?.readBytes()
@@ -169,6 +165,46 @@ object SubtitleTranslator {
                 response.body.bytes()
             }
         }
+    }
+
+    suspend fun downloadOriginalSubtitleToDownloads(
+        context: Context,
+        client: OkHttpClient,
+        url: String,
+        label: String,
+        headers: Headers? = null,
+        sourceHeaders: Headers? = null,
+        defaultUserAgent: String? = null,
+    ): String = withContext(Dispatchers.IO) {
+        val rawBytes = fetchRawBytes(context, client, url, headers, sourceHeaders, defaultUserAgent)
+        if (rawBytes.isEmpty()) throw IllegalStateException("Empty subtitle file")
+        val nameHint = label.ifBlank { url.substringAfterLast('/').substringBefore('?').ifBlank { "Subtitle" } }
+        val preview = rawBytes.decodeToString(0, rawBytes.size.coerceAtMost(2048))
+        val format = detectFormat(url.ifBlank { nameHint }, preview)
+        val tmpFile = File.createTempFile("sub_dl_", ".${format.ext}", context.cacheDir)
+        try {
+            tmpFile.writeBytes(rawBytes)
+            val displayTitle = "${nameHint.substringBeforeLast('.')}_${System.currentTimeMillis() % 100000}"
+            exportToDownloads(context, tmpFile, displayTitle, format.ext)
+                ?: throw IllegalStateException("Unable to save subtitle to Downloads")
+        } finally {
+            tmpFile.delete()
+        }
+    }
+
+    suspend fun translateFromUrl(
+        context: Context,
+        client: OkHttpClient,
+        url: String,
+        label: String,
+        targetLang: String,
+        headers: Headers? = null,
+        sourceHeaders: Headers? = null,
+        defaultUserAgent: String? = null,
+        episodeId: Long? = null,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): TranslatedSubtitleResult = withContext(Dispatchers.IO) {
+        val rawBytes = fetchRawBytes(context, client, url, headers, sourceHeaders, defaultUserAgent)
         val nameHint = label.ifBlank { url.substringAfterLast('/').substringBefore('?').ifBlank { "Subtitle" } }
         translateBytes(context, client, rawBytes, nameHint, targetLang, episodeId, onProgress)
     }

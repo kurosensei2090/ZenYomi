@@ -604,6 +604,7 @@ fun PlayerControls(
             translationProgress = translationProgress,
             onTranslateSubtitleFile = viewModel::translateExternalSubtitle,
             onTranslateSourceSubtitle = viewModel::translateSourceSubtitle,
+            onDownloadSourceSubtitle = viewModel::downloadSourceSubtitle,
             hasSavedTranslations = viewModel.hasSavedTranslations(),
             onClearSavedTranslations = viewModel::clearSavedTranslations,
             audioTracks = audioTracks.toImmutableList(),

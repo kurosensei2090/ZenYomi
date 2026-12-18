@@ -57,6 +57,7 @@ fun PlayerSheets(
     translationProgress: Pair<Int, Int> = 0 to 0,
     onTranslateSubtitleFile: (Uri, String) -> Unit = { _, _ -> },
     onTranslateSourceSubtitle: (Track, String) -> Unit = { _, _ -> },
+    onDownloadSourceSubtitle: (Track) -> Unit = {},
     hasSavedTranslations: Boolean = false,
     onClearSavedTranslations: () -> Unit = {},
 
@@ -134,6 +135,7 @@ fun PlayerSheets(
                 translationProgress = translationProgress,
                 onTranslateSubtitleFile = onTranslateSubtitleFile,
                 onTranslateSourceSubtitle = onTranslateSourceSubtitle,
+                onDownloadSourceSubtitle = onDownloadSourceSubtitle,
                 hasSavedTranslations = hasSavedTranslations,
                 onClearSavedTranslations = onClearSavedTranslations,
             )

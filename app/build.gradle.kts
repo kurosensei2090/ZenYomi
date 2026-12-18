@@ -20,7 +20,7 @@ android {
     defaultConfig {
         applicationId = "xyz.zenyomi.app"
 
-        versionCode = 142
+        versionCode = 143
         versionName = "1.0.9"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")

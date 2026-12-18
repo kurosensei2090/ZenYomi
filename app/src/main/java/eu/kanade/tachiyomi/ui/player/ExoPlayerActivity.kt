@@ -83,6 +83,7 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Translate
@@ -899,6 +900,35 @@ class ExoPlayerActivity : BaseActivity() {
         }
     }
 
+    private fun downloadSourceSubtitle(track: Track) {
+        val httpSource = currentAnime?.let { sourceManager.get(it.source) } as? AnimeHttpSource
+        val client = httpSource?.client ?: networkHelper.client
+        val videoHeaders = currentVideo?.headers
+        val sourceHeaders = httpSource?.headers
+        val defaultUa = networkHelper.defaultUserAgentProvider()
+        val animeName = currentAnime?.title.orEmpty()
+        val epName = currentEpisode?.name.orEmpty()
+        val label = listOf(animeName, epName, track.lang).filter { it.isNotBlank() }.joinToString(" - ")
+        toast("Downloading subtitle...")
+        lifecycleScope.launch {
+            try {
+                val savedPath = SubtitleTranslator.downloadOriginalSubtitleToDownloads(
+                    context = this@ExoPlayerActivity,
+                    client = client,
+                    url = track.url,
+                    label = label.ifBlank { track.lang },
+                    headers = videoHeaders,
+                    sourceHeaders = sourceHeaders,
+                    defaultUserAgent = defaultUa,
+                )
+                toast("Saved subtitle to $savedPath")
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to download source subtitle" }
+                toast("Subtitle download failed: ${e.message}")
+            }
+        }
+    }
+
     private fun translateSourceSubtitle(track: Track, targetLang: String) {
         if (isTranslatingSubtitlesState.value) return
         Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().set(targetLang)
@@ -1520,6 +1550,7 @@ class ExoPlayerActivity : BaseActivity() {
         var showTracksDialog by remember { mutableStateOf(false) }
         var showTranslateFileDialog by remember { mutableStateOf(false) }
         var showTranslateSourceDialog by remember { mutableStateOf(false) }
+        var showDownloadSourceDialog by remember { mutableStateOf(false) }
         var showEngineDialog by remember { mutableStateOf(false) }
         var showSubtitleStyleDialog by remember { mutableStateOf(false) }
         var subtitleStyleVersion by remember { mutableIntStateOf(0) }
@@ -2624,6 +2655,47 @@ class ExoPlayerActivity : BaseActivity() {
                 )
             }
 
+            if (showDownloadSourceDialog) {
+                val sourceSubTracks = currentVideo?.subtitleTracks.orEmpty()
+                AlertDialog(
+                    onDismissRequest = { showDownloadSourceDialog = false },
+                    title = { Text("Download Source Subtitle") },
+                    text = {
+                        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+                            items(sourceSubTracks) { track ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            showDownloadSourceDialog = false
+                                            downloadSourceSubtitle(track)
+                                        }
+                                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Download,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = track.lang.ifBlank { "Subtitle" },
+                                        fontSize = 14.sp,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showDownloadSourceDialog = false }) {
+                            Text("Cancel")
+                        }
+                    },
+                )
+            }
+
             if (showSubtitleStyleDialog) {
                 ExoSubtitleStyleDialog(
                     onDismissRequest = { showSubtitleStyleDialog = false },
@@ -2713,6 +2785,32 @@ class ExoPlayerActivity : BaseActivity() {
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
                                     )
+                                }
+                            }
+                            val sourceSubsForDownload = currentVideo?.subtitleTracks.orEmpty()
+                            if (sourceSubsForDownload.isNotEmpty()) {
+                                item {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { showDownloadSourceDialog = true }
+                                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Download,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = "Download source subtitle...",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
                                 }
                             }
                             if (subtitlePrefs.enableSubtitleTranslator().get()) {

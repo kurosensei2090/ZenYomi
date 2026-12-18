@@ -647,6 +647,39 @@ class PlayerViewModel @JvmOverloads constructor(
         }
     }
 
+    fun downloadSourceSubtitle(track: Track) {
+        val networkHelper = Injekt.get<NetworkHelper>()
+        val httpSource = currentSource.value as? AnimeHttpSource
+        val client = httpSource?.client ?: networkHelper.client
+        val videoHeaders = currentVideo.value?.headers
+        val sourceHeaders = httpSource?.headers
+        val defaultUa = networkHelper.defaultUserAgentProvider()
+        val animeName = currentAnime.value?.title.orEmpty()
+        val epName = currentEpisode.value?.name.orEmpty()
+        val label = listOf(animeName, epName, track.lang).filter { it.isNotBlank() }.joinToString(" - ")
+        viewModelScope.launchIO {
+            try {
+                val savedPath = SubtitleTranslator.downloadOriginalSubtitleToDownloads(
+                    context = activity,
+                    client = client,
+                    url = track.url,
+                    label = label.ifBlank { track.lang },
+                    headers = videoHeaders,
+                    sourceHeaders = sourceHeaders,
+                    defaultUserAgent = defaultUa,
+                )
+                withUIContext {
+                    activity.toast("Saved subtitle to $savedPath")
+                }
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to download source subtitle" }
+                withUIContext {
+                    activity.toast("Subtitle download failed: ${e.message}")
+                }
+            }
+        }
+    }
+
     fun translateSourceSubtitle(track: Track, targetLang: String) {
         if (_isTranslatingSubtitles.value) return
         Injekt.get<SubtitlePreferences>().subtitleTranslationTargetLang().set(targetLang)
