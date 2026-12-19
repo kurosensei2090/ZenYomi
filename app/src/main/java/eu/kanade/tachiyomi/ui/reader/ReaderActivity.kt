@@ -408,7 +408,7 @@ class ReaderActivity : BaseActivity() {
             val translatorEnabled by subtitlePrefs.enableSubtitleTranslator().collectAsState()
             var showTranslatePageDialog by remember { mutableStateOf(false) }
             var isTranslatingPage by remember { mutableStateOf(false) }
-            var selectedOcrScript by remember { mutableStateOf(OcrScript.JAPANESE) }
+            var selectedOcrScript by remember { mutableStateOf(OcrScript.AUTO) }
             var selectedTargetLang by remember {
                 mutableStateOf(subtitlePrefs.subtitleTranslationTargetLang().get())
             }

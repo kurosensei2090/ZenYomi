@@ -530,19 +530,33 @@ open class ReaderPageImageView @JvmOverloads constructor(
             super.onDraw(canvas)
             val res = currentResult ?: return
             if (!showOverlay || res.blocks.isEmpty()) return
-            val ssiv = pageView as? SubsamplingScaleImageView ?: return
-            if (!ssiv.isReady) return
+
+            val ssiv = pageView as? SubsamplingScaleImageView
+            val iv = pageView as? AppCompatImageView
+            if (ssiv != null && !ssiv.isReady) return
+            if (ssiv == null && iv == null) return
 
             val padPx = 6f
             val cornerRadius = 12f
             val rect = RectF()
             val tl = PointF()
             val br = PointF()
+            val pts = FloatArray(4)
 
             for (block in res.blocks) {
                 if (block.translatedText.isBlank()) continue
-                ssiv.sourceToViewCoord(block.x, block.y, tl) ?: continue
-                ssiv.sourceToViewCoord(block.x + block.width, block.y + block.height, br) ?: continue
+                if (ssiv != null) {
+                    ssiv.sourceToViewCoord(block.x, block.y, tl) ?: continue
+                    ssiv.sourceToViewCoord(block.x + block.width, block.y + block.height, br) ?: continue
+                } else if (iv != null) {
+                    pts[0] = block.x
+                    pts[1] = block.y
+                    pts[2] = block.x + block.width
+                    pts[3] = block.y + block.height
+                    iv.imageMatrix.mapPoints(pts)
+                    tl.set(pts[0] + iv.paddingLeft, pts[1] + iv.paddingTop)
+                    br.set(pts[2] + iv.paddingLeft, pts[3] + iv.paddingTop)
+                }
 
                 val left = minOf(tl.x, br.x) - padPx
                 val top = minOf(tl.y, br.y) - padPx

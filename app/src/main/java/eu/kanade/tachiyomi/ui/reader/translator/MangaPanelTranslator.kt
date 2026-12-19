@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.translator
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -28,6 +29,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 enum class OcrScript(val label: String) {
+    AUTO("Auto-detect (All Scripts)"),
     JAPANESE("Japanese (日本語)"),
     KOREAN("Korean (한국어)"),
     CHINESE("Chinese (中文)"),
@@ -121,38 +123,10 @@ object MangaPanelTranslator {
         val imgW = bitmap.width
         val imgH = bitmap.height
 
-        val recognizer = TextRecognition.getClient(
-            when (script) {
-                OcrScript.JAPANESE -> JapaneseTextRecognizerOptions.Builder().build()
-                OcrScript.KOREAN -> KoreanTextRecognizerOptions.Builder().build()
-                OcrScript.CHINESE -> ChineseTextRecognizerOptions.Builder().build()
-                OcrScript.LATIN -> TextRecognizerOptions.DEFAULT_OPTIONS
-            },
-        )
-
-        val visionText: Text = try {
-            val inputImage = InputImage.fromBitmap(bitmap, 0)
-            Tasks.await(recognizer.process(inputImage))
+        val rawBlocks = try {
+            runOcrOnBitmapTiled(bitmap, script)
         } finally {
-            runCatching { recognizer.close() }
             bitmap.recycle()
-        }
-
-        val rawBlocks = visionText.textBlocks.mapNotNull { block ->
-            val box = block.boundingBox ?: return@mapNotNull null
-            val cleaned = block.text.replace("\n", " ").trim()
-            if (cleaned.isBlank() || box.width() <= 4 || box.height() <= 4) return@mapNotNull null
-            val firstLine = block.lines.firstOrNull()
-            val angle = firstLine?.angle ?: 0f
-            TranslatedPanelBlock(
-                x = box.left.toFloat(),
-                y = box.top.toFloat(),
-                width = box.width().toFloat(),
-                height = box.height().toFloat(),
-                angle = angle,
-                originalText = cleaned,
-                translatedText = "",
-            )
         }
 
         if (rawBlocks.isEmpty()) {
@@ -175,6 +149,117 @@ object MangaPanelTranslator {
         _translationsState.update { it + (key to result) }
         _overlayVisible.value = true
         result
+    }
+
+    private fun runOcrOnBitmapTiled(bitmap: Bitmap, script: OcrScript): List<TranslatedPanelBlock> {
+        val scriptsToRun = if (script == OcrScript.AUTO) {
+            listOf(OcrScript.JAPANESE, OcrScript.KOREAN, OcrScript.CHINESE, OcrScript.LATIN)
+        } else {
+            listOf(script)
+        }
+
+        val tileHeight = 1800
+        val overlap = 200
+        val allCandidatesByScript = mutableMapOf<OcrScript, MutableList<TranslatedPanelBlock>>()
+        scriptsToRun.forEach { allCandidatesByScript[it] = mutableListOf() }
+
+        for (s in scriptsToRun) {
+            val recognizer = TextRecognition.getClient(
+                when (s) {
+                    OcrScript.JAPANESE -> JapaneseTextRecognizerOptions.Builder().build()
+                    OcrScript.KOREAN -> KoreanTextRecognizerOptions.Builder().build()
+                    OcrScript.CHINESE -> ChineseTextRecognizerOptions.Builder().build()
+                    OcrScript.LATIN, OcrScript.AUTO -> TextRecognizerOptions.DEFAULT_OPTIONS
+                },
+            )
+            try {
+                if (bitmap.height <= tileHeight + 200) {
+                    val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
+                    allCandidatesByScript[s]?.addAll(extractBlocksFromVisionText(vt, yOffset = 0f))
+                } else {
+                    var y = 0
+                    while (y < bitmap.height) {
+                        val h = min(tileHeight, bitmap.height - y)
+                        val tile = Bitmap.createBitmap(bitmap, 0, y, bitmap.width, h)
+                        try {
+                            val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(tile, 0)))
+                            allCandidatesByScript[s]?.addAll(extractBlocksFromVisionText(vt, yOffset = y.toFloat()))
+                        } finally {
+                            tile.recycle()
+                        }
+                        if (y + h >= bitmap.height) break
+                        y += (tileHeight - overlap)
+                    }
+                }
+            } finally {
+                runCatching { recognizer.close() }
+            }
+        }
+
+        if (script != OcrScript.AUTO) {
+            return deduplicateTileBlocks(allCandidatesByScript[script].orEmpty())
+        }
+
+        // In AUTO mode, pick the script that detected the most characters/blocks,
+        // and also include any non-overlapping Latin blocks if a CJK script won.
+        val bestEntry = allCandidatesByScript.maxByOrNull { (_, blocks) ->
+            blocks.sumOf { it.originalText.length }
+        }
+        val primary = deduplicateTileBlocks(bestEntry?.value.orEmpty()).toMutableList()
+        if (bestEntry?.key != OcrScript.LATIN) {
+            val latinBlocks = deduplicateTileBlocks(allCandidatesByScript[OcrScript.LATIN].orEmpty())
+            for (lb in latinBlocks) {
+                val overlapsPrimary = primary.any { p ->
+                    p.x < (lb.x + lb.width) && (p.x + p.width) > lb.x &&
+                        p.y < (lb.y + lb.height) && (p.y + p.height) > lb.y
+                }
+                if (!overlapsPrimary) {
+                    primary.add(lb)
+                }
+            }
+        }
+        return primary
+    }
+
+    private fun extractBlocksFromVisionText(visionText: Text, yOffset: Float): List<TranslatedPanelBlock> {
+        return visionText.textBlocks.mapNotNull { block ->
+            val box = block.boundingBox ?: return@mapNotNull null
+            val cleaned = block.text.replace("\n", " ").trim()
+            if (cleaned.isBlank() || box.width() <= 4 || box.height() <= 4) return@mapNotNull null
+            val firstLine = block.lines.firstOrNull()
+            val angle = firstLine?.angle ?: 0f
+            TranslatedPanelBlock(
+                x = box.left.toFloat(),
+                y = box.top.toFloat() + yOffset,
+                width = box.width().toFloat(),
+                height = box.height().toFloat(),
+                angle = angle,
+                originalText = cleaned,
+                translatedText = "",
+            )
+        }
+    }
+
+    private fun deduplicateTileBlocks(blocks: List<TranslatedPanelBlock>): List<TranslatedPanelBlock> {
+        val result = mutableListOf<TranslatedPanelBlock>()
+        for (b in blocks) {
+            val dupIdx = result.indexOfFirst { existing ->
+                val ix = max(existing.x, b.x)
+                val iy = max(existing.y, b.y)
+                val ir = min(existing.x + existing.width, b.x + b.width)
+                val ib = min(existing.y + existing.height, b.y + b.height)
+                if (ir <= ix || ib <= iy) return@indexOfFirst false
+                val interArea = (ir - ix) * (ib - iy)
+                val minArea = min(existing.width * existing.height, b.width * b.height).coerceAtLeast(1f)
+                interArea / minArea > 0.5f
+            }
+            if (dupIdx == -1) {
+                result.add(b)
+            } else if (b.originalText.length > result[dupIdx].originalText.length) {
+                result[dupIdx] = b
+            }
+        }
+        return result
     }
 
     private fun mergeOverlappingBlocks(blocks: List<TranslatedPanelBlock>): List<TranslatedPanelBlock> {

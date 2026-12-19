@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.1.0] - 2026-12-20
 
-### 🌟 Overview of Release 1.1.0 (Builds 146 – 148)
-ZenYomi v1.1.0 introduces the **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) inside **More → Custom JSON Sources**, allowing anyone to create working `[JSON]` anime sources directly on their phone just by opening a website and tapping one anime card and one episode link—no JSON or CSS knowledge required (#96, Build 146), improves **Google Sign-In** WebView compatibility plus direct **Google Drive** video detection in Custom Web Sites (#97, Build 147), and adds **In-Reader Manga Panel Translation** using on-device ML Kit OCR + ZenYomi's translation engines (#79, Build 148).
+### 🌟 Overview of Release 1.1.0 (Builds 146 – 149)
+ZenYomi v1.1.0 introduces the **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) inside **More → Custom JSON Sources**, allowing anyone to create working `[JSON]` anime sources directly on their phone just by opening a website and tapping one anime card and one episode link—no JSON or CSS knowledge required (#96, Build 146), improves **Google Sign-In** WebView compatibility plus direct **Google Drive** video detection in Custom Web Sites (#97, Build 147), adds **In-Reader Manga Panel Translation** using on-device ML Kit OCR + ZenYomi's translation engines (#79, Build 148), and improves full-panel manga/webtoon OCR detection with **Auto-detect (All Scripts)** and vertical image tiling (#79, Build 149).
 
 ### 🎨 New Features
+- **Full-Panel & Webtoon Manga OCR Upgrade (Issue #79, Build 149)**:
+  - Added **Auto-detect (All Scripts)** as the default OCR mode in `MangaPanelTranslator`, running Japanese, Korean, Chinese, and Latin recognizers and merging non-overlapping blocks so mixed-language or non-Japanese pages never miss speech bubbles.
+  - Added overlapping vertical tiling (`1800px` strips with `200px` overlap) for tall Webtoon strips and high-res manga pages so ML Kit detects every bubble on the page, plus `AppCompatImageView` matrix fallback in `PanelTranslationOverlayView`.
 - **In-Reader Manga Panel Translation (Issue #79, Build 148)**:
   - Added `MangaPanelTranslator` using **Google ML Kit Text Recognition** (Japanese, Korean, Chinese, and Latin) + ZenYomi's existing translation engines (Google Translate Free, Gemini, or OpenAI-Compatible) with local JSON caching.
   - Added `PanelTranslationOverlayView` on `ReaderPageImageView` (supporting both Pager and Webtoon readers with live zoom/pan sync, padded white speech-bubble masking, and binary-search auto-fitted text) and a **Translate** button in `BottomReaderBar` (`ReaderActivity`).
@@ -25,6 +28,7 @@ ZenYomi v1.1.0 introduces the **No-Code Visual Source Builder** (`VisualSourceBu
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 149** | `HEAD` | Add **Auto-detect (All Scripts)** OCR and vertical tiling for tall Webtoon/manga pages in `MangaPanelTranslator` (Issue #79) |
 | **Build 148** | `ea2a101` | Add **In-Reader Manga Panel Translation** (`MangaPanelTranslator`, ML Kit OCR + speech-bubble overlay) in Pager & Webtoon readers (Issue #79) |
 | **Build 147** | `ad3a693` | Improve Google Sign-In WebView compatibility and add direct **Google Drive** video detection in Custom Web Sites (Issue #97) |
 | **Build 146** | `cec521a` | Add **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) in **More → Custom JSON Sources** (Issue #96) |
