@@ -4,6 +4,25 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ---
 
+## [v1.1.0] - 2026-12-20
+
+### 🌟 Overview of Release 1.1.0 (Build 146)
+ZenYomi v1.1.0 introduces the **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) inside **More → Custom JSON Sources**, allowing anyone to create working `[JSON]` anime sources directly on their phone just by opening a website and tapping one anime card and one episode link—no JSON or CSS knowledge required (#96, Build 146).
+
+### 🎨 New Features
+- **No-Code Visual Tap-to-Create Source Builder (Issue #96, Build 146)**:
+  - Added `VisualSourceBuilderActivity` launched from the **Visual Builder** button in **More → Custom JSON Sources** (`CustomAnimeSourcesScreen`).
+  - Step 1: Browse to an anime list page, tap **Pick Card**, and tap any anime card to auto-detect repeating card, title, link, cover, next-page, and search form selectors.
+  - Step 2: Open an anime page, tap **Pick Episode**, and tap any episode link to auto-detect episode list and details selectors, then save with automatic headless WebView stream/subtitle sniffing (`video.mode = "webview"`).
+
+### 📦 Build History for v1.1.0
+
+| Build | Commit | Description |
+|---|---|---|
+| **Build 146** | `HEAD` | Add **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) in **More → Custom JSON Sources** (Issue #96) |
+
+---
+
 ## [v1.0.9] - 2026-12-16
 
 ### 🌟 Overview of Release 1.0.9 (Builds 131 – 145)
