@@ -122,6 +122,25 @@ object WebViewAdBlocker {
         return isAdOrTrackerUrl(url)
     }
 
+    fun isAuthOrDriveHost(url: String): Boolean {
+        val host = runCatching { Uri.parse(url).host?.lowercase().orEmpty() }.getOrDefault("")
+        if (host.isBlank()) return false
+        return host == "accounts.google.com" ||
+            host == "drive.google.com" ||
+            host == "drive.usercontent.google.com" ||
+            host == "docs.google.com" ||
+            host.endsWith(".googlevideo.com") ||
+            host == "gstatic.com" ||
+            host.endsWith(".gstatic.com")
+    }
+
+    fun cleanUserAgentForBrowser(ua: String): String {
+        if (ua.isBlank()) return ua
+        return ua
+            .replace("; wv)", ")")
+            .replace("Version/4.0 ", "")
+    }
+
     fun isSameSiteHost(urlA: String, urlB: String): Boolean {
         val hostA = runCatching { Uri.parse(urlA.lowercase()).host.orEmpty() }.getOrDefault("").removePrefix("www.")
         val hostB = runCatching { Uri.parse(urlB.lowercase()).host.orEmpty() }.getOrDefault("").removePrefix("www.")

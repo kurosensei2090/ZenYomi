@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.1.0] - 2026-12-20
 
-### 🌟 Overview of Release 1.1.0 (Build 146)
-ZenYomi v1.1.0 introduces the **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) inside **More → Custom JSON Sources**, allowing anyone to create working `[JSON]` anime sources directly on their phone just by opening a website and tapping one anime card and one episode link—no JSON or CSS knowledge required (#96, Build 146).
+### 🌟 Overview of Release 1.1.0 (Builds 146 – 147)
+ZenYomi v1.1.0 introduces the **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) inside **More → Custom JSON Sources**, allowing anyone to create working `[JSON]` anime sources directly on their phone just by opening a website and tapping one anime card and one episode link—no JSON or CSS knowledge required (#96, Build 146), and improves **Google Sign-In** WebView compatibility plus direct **Google Drive** video detection in Custom Web Sites (#97, Build 147).
 
 ### 🎨 New Features
+- **Google Sign-In WebView Compatibility & Google Drive Video Support (Issue #97, Build 147)**:
+  - Cleaned the WebView `User-Agent` (`WebViewAdBlocker.cleanUserAgentForBrowser()`) in both `WebViewScreenContent` and `CustomWebBrowserActivity` by stripping `; wv)` / `Version/4.0 `, and allowed `accounts.google.com` / `drive.google.com` main-frame navigation in `CustomWebBrowserActivity`.
+  - Added direct Google Drive file ID resolution (`drive.usercontent.google.com/download` & `drive.google.com/uc`) and `googlevideo.com/videoplayback` stream sniffing in `CustomWebBrowserActivity` so shared Google Drive videos can be played directly in MPV or ExoPlayer.
 - **No-Code Visual Tap-to-Create Source Builder (Issue #96, Build 146)**:
   - Added `VisualSourceBuilderActivity` launched from the **Visual Builder** button in **More → Custom JSON Sources** (`CustomAnimeSourcesScreen`).
   - Step 1: Browse to an anime list page, tap **Pick Card**, and tap any anime card to auto-detect repeating card, title, link, cover, next-page, and search form selectors.
@@ -19,6 +22,7 @@ ZenYomi v1.1.0 introduces the **No-Code Visual Source Builder** (`VisualSourceBu
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 147** | `HEAD` | Improve Google Sign-In WebView compatibility and add direct **Google Drive** video detection in Custom Web Sites (Issue #97) |
 | **Build 146** | `cec521a` | Add **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) in **More → Custom JSON Sources** (Issue #96) |
 
 ---

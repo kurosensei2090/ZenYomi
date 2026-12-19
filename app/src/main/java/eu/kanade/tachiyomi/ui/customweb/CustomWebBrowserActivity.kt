@@ -450,7 +450,10 @@ class CustomWebBrowserActivity : BaseActivity() {
                             CookieManager.getInstance().setAcceptCookie(true)
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
-                            val ua = settings.userAgentString
+                            val ua = WebViewAdBlocker.cleanUserAgentForBrowser(settings.userAgentString)
+                            if (ua.isNotBlank() && ua != settings.userAgentString) {
+                                settings.userAgentString = ua
+                            }
                             webChromeClient = object : WebChromeClient() {
                                 override fun onCreateWindow(
                                     view: WebView?,
@@ -485,6 +488,7 @@ class CustomWebBrowserActivity : BaseActivity() {
                                         detectedStreams.clear()
                                         detectedSubtitles.clear()
                                         parsedPlaylists.clear()
+                                        detectGoogleDriveStreams(url, ua)
                                     }
                                 }
 
@@ -495,6 +499,7 @@ class CustomWebBrowserActivity : BaseActivity() {
                                         if (WebViewAdBlocker.isSameSiteHost(url, initialSiteUrl)) {
                                             lastSafeSiteUrl = url
                                         }
+                                        detectGoogleDriveStreams(url, ua)
                                     }
                                     if (adBlockEnabledState.value) {
                                         view?.evaluateJavascript(WebViewAdBlocker.POPUP_AND_AD_CLEANUP_JS, null)
@@ -512,7 +517,10 @@ class CustomWebBrowserActivity : BaseActivity() {
                                             return true
                                         }
                                         val isMainFrame = request?.isForMainFrame == true
-                                        if (isMainFrame && !WebViewAdBlocker.isSameSiteHost(reqUrl, initialSiteUrl)) {
+                                        if (isMainFrame &&
+                                            !WebViewAdBlocker.isSameSiteHost(reqUrl, initialSiteUrl) &&
+                                            !WebViewAdBlocker.isAuthOrDriveHost(reqUrl)
+                                        ) {
                                             runOnUiThread { toast("Blocked popup redirect") }
                                             return true
                                         }
@@ -566,10 +574,58 @@ class CustomWebBrowserActivity : BaseActivity() {
         }
     }
 
+    private fun detectGoogleDriveStreams(pageUrl: String, userAgent: String) {
+        val driveId = extractGoogleDriveFileId(pageUrl) ?: return
+        val directUserContent = "https://drive.usercontent.google.com/download?id=$driveId&export=download&confirm=t"
+        val directUc = "https://drive.google.com/uc?export=download&id=$driveId"
+        runOnUiThread {
+            if (detectedStreams.none { it.url == directUserContent }) {
+                detectedStreams.add(
+                    DetectedStream(
+                        url = directUserContent,
+                        label = "Google Drive (Direct)",
+                        referer = "https://drive.google.com/",
+                        userAgent = userAgent,
+                    ),
+                )
+            }
+            if (detectedStreams.none { it.url == directUc }) {
+                detectedStreams.add(
+                    DetectedStream(
+                        url = directUc,
+                        label = "Google Drive (Mirror)",
+                        referer = "https://drive.google.com/",
+                        userAgent = userAgent,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun extractGoogleDriveFileId(url: String): String? {
+        val lower = url.lowercase()
+        if (!lower.contains("drive.google.com") && !lower.contains("drive.usercontent.google.com")) {
+            return null
+        }
+        val pathMatch = Regex("/file/d/([a-zA-Z0-9_-]{10,})").find(url)?.groupValues?.getOrNull(1)
+        if (!pathMatch.isNullOrBlank()) return pathMatch
+        return runCatching { android.net.Uri.parse(url).getQueryParameter("id") }
+            .getOrNull()
+            ?.takeIf { it.length >= 10 }
+    }
+
     private fun inspectNetworkUrl(url: String, referer: String, userAgent: String) {
         val lower = url.lowercase()
         val clean = lower.substringBefore('?').substringBefore('#')
         when {
+            lower.contains("googlevideo.com/videoplayback") ||
+                (lower.contains("drive.usercontent.google.com/download") && lower.contains("id=")) -> {
+                runOnUiThread {
+                    if (detectedStreams.none { it.url == url }) {
+                        detectedStreams.add(0, DetectedStream(url, "Google Drive Stream", referer, userAgent))
+                    }
+                }
+            }
             clean.endsWith(".m3u8") ||
                 clean.endsWith(".mp4") ||
                 clean.endsWith(".mkv") ||

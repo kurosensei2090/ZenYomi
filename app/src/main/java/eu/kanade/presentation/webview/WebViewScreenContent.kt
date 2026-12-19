@@ -270,7 +270,7 @@ fun WebViewScreenContent(
                     .firstOrNull { it.key.equals("user-agent", ignoreCase = true) }
                     ?.value
                     ?: Injekt.get<NetworkHelper>().defaultUserAgentProvider()
-                webView.setUserAgent(userAgent)
+                webView.setUserAgent(WebViewAdBlocker.cleanUserAgentForBrowser(userAgent))
             },
             client = webClient,
             chromeClient = chromeClient,
