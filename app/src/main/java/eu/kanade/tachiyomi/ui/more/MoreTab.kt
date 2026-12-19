@@ -79,6 +79,7 @@ data object MoreTab : Tab {
             onClickStorage = { navigator.push(StorageTab) },
             onClickDataAndStorage = { navigator.push(SettingsScreen(SettingsScreen.Destination.DataAndStorage)) },
             onClickCustomWebSites = { navigator.push(eu.kanade.tachiyomi.ui.customweb.CustomWebSitesScreen) },
+            onClickCustomJsonSources = { navigator.push(eu.kanade.tachiyomi.ui.customweb.CustomAnimeSourcesScreen) },
             onClickPlayerSettings = { navigator.push(PlayerSettingsScreen(mainSettings = false)) },
             onClickSettings = { navigator.push(SettingsScreen()) },
             onClickAbout = { navigator.push(SettingsScreen(SettingsScreen.Destination.About)) },

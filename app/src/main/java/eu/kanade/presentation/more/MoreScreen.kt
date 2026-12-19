@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.GetApp
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Public
@@ -46,6 +47,7 @@ fun MoreScreen(
     onClickStorage: () -> Unit,
     onClickDataAndStorage: () -> Unit,
     onClickCustomWebSites: () -> Unit,
+    onClickCustomJsonSources: () -> Unit,
     onClickPlayerSettings: () -> Unit,
     onClickSettings: () -> Unit,
     onClickAbout: () -> Unit,
@@ -152,6 +154,14 @@ fun MoreScreen(
                     subtitle = "Browse user-added sites and play detected video streams",
                     icon = Icons.Outlined.Public,
                     onPreferenceClick = onClickCustomWebSites,
+                )
+            }
+            item {
+                TextPreferenceWidget(
+                    title = "Custom JSON Sources",
+                    subtitle = "Import or create declarative .json anime sources",
+                    icon = Icons.Outlined.Extension,
+                    onPreferenceClick = onClickCustomJsonSources,
                 )
             }
             item {
