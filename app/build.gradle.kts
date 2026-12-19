@@ -20,7 +20,7 @@ android {
     defaultConfig {
         applicationId = "xyz.zenyomi.app"
 
-        versionCode = 147
+        versionCode = 148
         versionName = "1.1.0"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
@@ -353,6 +353,12 @@ dependencies {
     implementation(aniyomilibs.aniyomi.mpv)
     // FFmpeg-kit
     implementation(aniyomilibs.ffmpeg.kit)
+
+    // ML Kit on-device OCR for Manga Panel Translation
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.mlkit.text.recognition.japanese)
+    implementation(libs.mlkit.text.recognition.korean)
+    implementation(libs.mlkit.text.recognition.chinese)
     implementation(aniyomilibs.arthenica.smartexceptions)
     // TorrServer
     implementation(aniyomilibs.torrserver)

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -31,6 +32,7 @@ fun BottomReaderBar(
     cropEnabled: Boolean,
     onClickCropBorder: () -> Unit,
     onClickSettings: () -> Unit,
+    onClickTranslatePage: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -59,6 +61,15 @@ fun BottomReaderBar(
                 painter = painterResource(if (cropEnabled) R.drawable.ic_crop_24dp else R.drawable.ic_crop_off_24dp),
                 contentDescription = stringResource(MR.strings.pref_crop_borders),
             )
+        }
+
+        if (onClickTranslatePage != null) {
+            IconButton(onClick = onClickTranslatePage) {
+                Icon(
+                    imageVector = Icons.Outlined.Translate,
+                    contentDescription = "Translate page",
+                )
+            }
         }
 
         IconButton(onClick = onClickSettings) {

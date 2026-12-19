@@ -3,6 +3,7 @@ aboutlib_version = "12.2.4"
 leakcanary = "2.14"
 moko = "0.24.5"
 okhttp_version = "5.4.0"
+mlkit_ocr_version = "16.0.1"
 richtext = "0.20.0"
 shizuku_version = "13.1.0"
 sqldelight = "2.0.2"
@@ -53,6 +54,10 @@ coil-compose = { module = "io.coil-kt.coil3:coil-compose" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp" }
 
 subsamplingscaleimageview = "com.github.tachiyomiorg:subsampling-scale-image-view:66e0db195d"
+mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkit_ocr_version" }
+mlkit-text-recognition-japanese = { module = "com.google.mlkit:text-recognition-japanese", version.ref = "mlkit_ocr_version" }
+mlkit-text-recognition-korean = { module = "com.google.mlkit:text-recognition-korean", version.ref = "mlkit_ocr_version" }
+mlkit-text-recognition-chinese = { module = "com.google.mlkit:text-recognition-chinese", version.ref = "mlkit_ocr_version" }
 image-decoder = "com.github.tachiyomiorg:image-decoder:41c059e540"
 
 natural-comparator = "com.github.gpanther:java-nat-sort:natural-comparator-1.1"

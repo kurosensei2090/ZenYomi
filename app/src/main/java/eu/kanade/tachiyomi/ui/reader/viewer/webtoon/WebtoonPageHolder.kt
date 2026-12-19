@@ -202,6 +202,9 @@ class WebtoonPageHolder(
                         cropBorders = viewer.config.imageCropBorders,
                     ),
                 )
+                page?.let {
+                    frame.setTranslationPageKey(eu.kanade.tachiyomi.ui.reader.translator.MangaPanelTranslator.pageKey(it))
+                }
                 removeErrorLayout()
             }
         } catch (e: Throwable) {

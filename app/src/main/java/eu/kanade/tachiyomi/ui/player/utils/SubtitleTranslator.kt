@@ -454,6 +454,15 @@ object SubtitleTranslator {
         }
     }
 
+    suspend fun translateLinesBatch(
+        client: OkHttpClient,
+        texts: List<String>,
+        targetLang: String,
+    ): List<String> = withContext(Dispatchers.IO) {
+        if (texts.isEmpty()) return@withContext emptyList()
+        translateBatchStrings(client, texts, targetLang) { _, _ -> }
+    }
+
     private suspend fun translateBytes(
         context: Context,
         client: OkHttpClient,

@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.1.0] - 2026-12-20
 
-### 🌟 Overview of Release 1.1.0 (Builds 146 – 147)
-ZenYomi v1.1.0 introduces the **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) inside **More → Custom JSON Sources**, allowing anyone to create working `[JSON]` anime sources directly on their phone just by opening a website and tapping one anime card and one episode link—no JSON or CSS knowledge required (#96, Build 146), and improves **Google Sign-In** WebView compatibility plus direct **Google Drive** video detection in Custom Web Sites (#97, Build 147).
+### 🌟 Overview of Release 1.1.0 (Builds 146 – 148)
+ZenYomi v1.1.0 introduces the **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) inside **More → Custom JSON Sources**, allowing anyone to create working `[JSON]` anime sources directly on their phone just by opening a website and tapping one anime card and one episode link—no JSON or CSS knowledge required (#96, Build 146), improves **Google Sign-In** WebView compatibility plus direct **Google Drive** video detection in Custom Web Sites (#97, Build 147), and adds **In-Reader Manga Panel Translation** using on-device ML Kit OCR + ZenYomi's translation engines (#79, Build 148).
 
 ### 🎨 New Features
+- **In-Reader Manga Panel Translation (Issue #79, Build 148)**:
+  - Added `MangaPanelTranslator` using **Google ML Kit Text Recognition** (Japanese, Korean, Chinese, and Latin) + ZenYomi's existing translation engines (Google Translate Free, Gemini, or OpenAI-Compatible) with local JSON caching.
+  - Added `PanelTranslationOverlayView` on `ReaderPageImageView` (supporting both Pager and Webtoon readers with live zoom/pan sync, padded white speech-bubble masking, and binary-search auto-fitted text) and a **Translate** button in `BottomReaderBar` (`ReaderActivity`).
 - **Google Sign-In WebView Compatibility & Google Drive Video Support (Issue #97, Build 147)**:
   - Cleaned the WebView `User-Agent` (`WebViewAdBlocker.cleanUserAgentForBrowser()`) in both `WebViewScreenContent` and `CustomWebBrowserActivity` by stripping `; wv)` / `Version/4.0 `, and allowed `accounts.google.com` / `drive.google.com` main-frame navigation in `CustomWebBrowserActivity`.
   - Added direct Google Drive file ID resolution (`drive.usercontent.google.com/download` & `drive.google.com/uc`) and `googlevideo.com/videoplayback` stream sniffing in `CustomWebBrowserActivity` so shared Google Drive videos can be played directly in MPV or ExoPlayer.
@@ -22,6 +25,7 @@ ZenYomi v1.1.0 introduces the **No-Code Visual Source Builder** (`VisualSourceBu
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 148** | `HEAD` | Add **In-Reader Manga Panel Translation** (`MangaPanelTranslator`, ML Kit OCR + speech-bubble overlay) in Pager & Webtoon readers (Issue #79) |
 | **Build 147** | `ad3a693` | Improve Google Sign-In WebView compatibility and add direct **Google Drive** video detection in Custom Web Sites (Issue #97) |
 | **Build 146** | `cec521a` | Add **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) in **More → Custom JSON Sources** (Issue #96) |
 

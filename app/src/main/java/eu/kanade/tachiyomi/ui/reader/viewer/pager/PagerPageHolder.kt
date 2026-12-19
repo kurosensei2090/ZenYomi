@@ -169,6 +169,7 @@ class PagerPageHolder(
                         landscapeZoom = viewer.config.landscapeZoom,
                     ),
                 )
+                setTranslationPageKey(eu.kanade.tachiyomi.ui.reader.translator.MangaPanelTranslator.pageKey(page))
                 if (!isAnimated) {
                     pageBackground = background
                 }

@@ -1,11 +1,17 @@
 package eu.kanade.tachiyomi.ui.reader.viewer
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -16,6 +22,7 @@ import androidx.annotation.AttrRes
 import androidx.annotation.CallSuper
 import androidx.annotation.StyleRes
 import androidx.appcompat.widget.AppCompatImageView
+import androidx.core.graphics.withTranslation
 import androidx.core.os.postDelayed
 import androidx.core.view.isVisible
 import coil3.BitmapImage
@@ -36,13 +43,22 @@ import com.github.chrisbanes.photoview.PhotoView
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.data.coil.cropBorders
 import eu.kanade.tachiyomi.data.coil.customDecoder
+import eu.kanade.tachiyomi.ui.reader.translator.MangaPanelTranslator
+import eu.kanade.tachiyomi.ui.reader.translator.PageTranslationResult
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonSubsamplingImageView
 import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.view.isVisibleOnScreen
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import okio.BufferedSource
 import tachiyomi.core.common.util.system.ImageUtil
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlin.math.max
 
 /**
  * A wrapper view for showing page image.
@@ -68,6 +84,19 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
     private var config: Config? = null
 
+    private var translationOverlay: PanelTranslationOverlayView? = null
+
+    fun setTranslationPageKey(key: String) {
+        MangaPanelTranslator.getCachedForPage(context, key)
+        if (translationOverlay == null) {
+            translationOverlay = PanelTranslationOverlayView(context).also {
+                addView(it, MATCH_PARENT, MATCH_PARENT)
+            }
+        }
+        translationOverlay?.bringToFront()
+        translationOverlay?.updatePageKey(key)
+    }
+
     var onImageLoaded: (() -> Unit)? = null
     var onImageLoadError: (() -> Unit)? = null
     var onScaleChanged: ((newScale: Float) -> Unit)? = null
@@ -82,6 +111,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
     open fun onImageLoaded() {
         onImageLoaded?.invoke()
         background = pageBackground
+        translationOverlay?.bringToFront()
+        translationOverlay?.invalidate()
     }
 
     @CallSuper
@@ -92,6 +123,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
     @CallSuper
     open fun onScaleChanged(newScale: Float) {
         onScaleChanged?.invoke(newScale)
+        translationOverlay?.invalidate()
     }
 
     @CallSuper
@@ -264,7 +296,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
                     }
 
                     override fun onCenterChanged(newCenter: PointF?, origin: Int) {
-                        // Not used
+                        translationOverlay?.invalidate()
                     }
                 },
             )
@@ -436,6 +468,128 @@ open class ReaderPageImageView @JvmOverloads constructor(
         LEFT,
         CENTER,
         RIGHT,
+    }
+
+    private inner class PanelTranslationOverlayView(context: Context) : View(context) {
+        private var currentKey: String? = null
+        private var currentResult: PageTranslationResult? = null
+        private var showOverlay: Boolean = true
+        private var collectJob: Job? = null
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(242, 255, 255, 255)
+            style = Paint.Style.FILL
+        }
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(140, 160, 160, 160)
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+        }
+        private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+        }
+
+        init {
+            isClickable = false
+            isFocusable = false
+        }
+
+        fun updatePageKey(key: String) {
+            currentKey = key
+            currentResult = MangaPanelTranslator.translationsState.value[key]
+            showOverlay = MangaPanelTranslator.overlayVisible.value
+            invalidate()
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            collectJob?.cancel()
+            collectJob = scope.launch {
+                combine(
+                    MangaPanelTranslator.translationsState,
+                    MangaPanelTranslator.overlayVisible,
+                ) { map, visible ->
+                    val k = currentKey
+                    (if (k != null) map[k] else null) to visible
+                }.collect { (res, visible) ->
+                    currentResult = res
+                    showOverlay = visible
+                    invalidate()
+                }
+            }
+        }
+
+        override fun onDetachedFromWindow() {
+            collectJob?.cancel()
+            collectJob = null
+            super.onDetachedFromWindow()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val res = currentResult ?: return
+            if (!showOverlay || res.blocks.isEmpty()) return
+            val ssiv = pageView as? SubsamplingScaleImageView ?: return
+            if (!ssiv.isReady) return
+
+            val padPx = 6f
+            val cornerRadius = 12f
+            val rect = RectF()
+            val tl = PointF()
+            val br = PointF()
+
+            for (block in res.blocks) {
+                if (block.translatedText.isBlank()) continue
+                ssiv.sourceToViewCoord(block.x, block.y, tl) ?: continue
+                ssiv.sourceToViewCoord(block.x + block.width, block.y + block.height, br) ?: continue
+
+                val left = minOf(tl.x, br.x) - padPx
+                val top = minOf(tl.y, br.y) - padPx
+                val right = maxOf(tl.x, br.x) + padPx
+                val bottom = maxOf(tl.y, br.y) + padPx
+                val boxW = (right - left).coerceAtLeast(24f)
+                val boxH = (bottom - top).coerceAtLeast(20f)
+
+                rect.set(left, top, left + boxW, top + boxH)
+                canvas.drawRoundRect(rect, cornerRadius, cornerRadius, bgPaint)
+                canvas.drawRoundRect(rect, cornerRadius, cornerRadius, borderPaint)
+
+                val innerW = max(12f, boxW - 8f).toInt()
+                val innerH = max(12f, boxH - 6f)
+
+                var low = 8f
+                var high = 56f
+                var bestLayout: StaticLayout? = null
+                while (high - low > 1f) {
+                    val mid = (low + high) / 2f
+                    textPaint.textSize = mid
+                    val layout = StaticLayout.Builder
+                        .obtain(block.translatedText, 0, block.translatedText.length, textPaint, innerW)
+                        .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                        .setIncludePad(false)
+                        .build()
+                    if (layout.height <= innerH) {
+                        bestLayout = layout
+                        low = mid
+                    } else {
+                        high = mid
+                    }
+                }
+                val finalLayout = bestLayout ?: run {
+                    textPaint.textSize = low
+                    StaticLayout.Builder
+                        .obtain(block.translatedText, 0, block.translatedText.length, textPaint, innerW)
+                        .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                        .setIncludePad(false)
+                        .build()
+                }
+                val yOffset = top + ((boxH - finalLayout.height) / 2f).coerceAtLeast(2f)
+                canvas.withTranslation(left + 4f, yOffset) {
+                    finalLayout.draw(this)
+                }
+            }
+        }
     }
 }
 

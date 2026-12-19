@@ -20,16 +20,40 @@ import android.view.View.LAYER_TYPE_HARDWARE
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
+import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
+import eu.kanade.tachiyomi.ui.reader.translator.MangaPanelTranslator
+import eu.kanade.tachiyomi.ui.reader.translator.OcrScript
+import kotlinx.coroutines.launch
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import androidx.core.content.getSystemService
 import androidx.core.graphics.ColorUtils
 import androidx.core.net.toUri
@@ -380,6 +404,17 @@ class ReaderActivity : BaseActivity() {
             val isPagerType = ReadingMode.isPagerType(viewModel.getMangaReadingMode())
             val cropEnabled = if (isPagerType) cropBorderPaged else cropBorderWebtoon
 
+            val subtitlePrefs = remember { Injekt.get<SubtitlePreferences>() }
+            val translatorEnabled by subtitlePrefs.enableSubtitleTranslator().collectAsState()
+            var showTranslatePageDialog by remember { mutableStateOf(false) }
+            var isTranslatingPage by remember { mutableStateOf(false) }
+            var selectedOcrScript by remember { mutableStateOf(OcrScript.JAPANESE) }
+            var selectedTargetLang by remember {
+                mutableStateOf(subtitlePrefs.subtitleTranslationTargetLang().get())
+            }
+            val overlayVisible by MangaPanelTranslator.overlayVisible.collectAsState()
+            val translationsMap by MangaPanelTranslator.translationsState.collectAsState()
+
             ReaderContentOverlay(
                 brightness = state.brightnessOverlayValue,
                 color = colorOverlay.takeIf { colorOverlayEnabled },
@@ -428,7 +463,142 @@ class ReaderActivity : BaseActivity() {
                     menuToggleToast = toast(if (enabled) MR.strings.on else MR.strings.off)
                 },
                 onClickSettings = viewModel::openSettingsDialog,
+                onClickTranslatePage = { showTranslatePageDialog = true }.takeIf { translatorEnabled },
             )
+
+            if (showTranslatePageDialog) {
+                val currentReaderPage = state.viewerChapters?.currChapter?.pages
+                    ?.getOrNull((state.currentPage - 1).coerceAtLeast(0))
+                val currentPageKey = currentReaderPage?.let { MangaPanelTranslator.pageKey(it) }
+                val hasCachedPage = currentPageKey != null && translationsMap.containsKey(currentPageKey)
+
+                AlertDialog(
+                    onDismissRequest = { if (!isTranslatingPage) showTranslatePageDialog = false },
+                    title = { Text("Translate Manga Page") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (isTranslatingPage) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    CircularProgressIndicator()
+                                    Text("Running OCR & translating...")
+                                }
+                            } else {
+                                if (hasCachedPage) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text("Show translation overlay", modifier = Modifier.weight(1f))
+                                        Switch(
+                                            checked = overlayVisible,
+                                            onCheckedChange = { MangaPanelTranslator.setOverlayVisible(it) },
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "Original text language (OCR):",
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                                OcrScript.entries.forEach { script ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { selectedOcrScript = script }
+                                            .padding(vertical = 2.dp),
+                                    ) {
+                                        RadioButton(
+                                            selected = selectedOcrScript == script,
+                                            onClick = { selectedOcrScript = script },
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(script.label, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                Text(
+                                    text = "Translate to:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 150.dp),
+                                ) {
+                                    items(SubtitleTranslator.SUPPORTED_LANGUAGES) { lang ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { selectedTargetLang = lang.code }
+                                                .padding(vertical = 2.dp),
+                                        ) {
+                                            RadioButton(
+                                                selected = selectedTargetLang == lang.code,
+                                                onClick = { selectedTargetLang = lang.code },
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(lang.displayName, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (hasCachedPage && !isTranslatingPage && currentPageKey != null) {
+                                TextButton(
+                                    onClick = {
+                                        MangaPanelTranslator.clearPageTranslation(this@ReaderActivity, currentPageKey)
+                                        toast("Cleared page translation")
+                                    },
+                                ) {
+                                    Text("Clear")
+                                }
+                            }
+                            TextButton(
+                                enabled = !isTranslatingPage && currentReaderPage != null,
+                                onClick = {
+                                    val pageToTranslate = currentReaderPage ?: return@TextButton
+                                    subtitlePrefs.subtitleTranslationTargetLang().set(selectedTargetLang)
+                                    isTranslatingPage = true
+                                    lifecycleScope.launch {
+                                        try {
+                                            val client = Injekt.get<NetworkHelper>().client
+                                            val result = MangaPanelTranslator.translatePage(
+                                                context = this@ReaderActivity,
+                                                page = pageToTranslate,
+                                                script = selectedOcrScript,
+                                                targetLang = selectedTargetLang,
+                                                client = client,
+                                            )
+                                            toast("Translated ${result.blocks.size} text block(s)")
+                                            showTranslatePageDialog = false
+                                        } catch (e: Exception) {
+                                            toast("Translation failed: ${e.message}")
+                                        } finally {
+                                            isTranslatingPage = false
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text(if (hasCachedPage) "Re-translate" else "Translate")
+                            }
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            enabled = !isTranslatingPage,
+                            onClick = { showTranslatePageDialog = false },
+                        ) {
+                            Text("Close")
+                        }
+                    },
+                )
+            }
 
             if (flashOnPageChange) {
                 DisplayRefreshHost(
