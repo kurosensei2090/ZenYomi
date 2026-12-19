@@ -19,7 +19,7 @@ ZenYomi v1.1.0 introduces the **No-Code Visual Source Builder** (`VisualSourceBu
 
 | Build | Commit | Description |
 |---|---|---|
-| **Build 146** | `HEAD` | Add **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) in **More → Custom JSON Sources** (Issue #96) |
+| **Build 146** | `cec521a` | Add **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) in **More → Custom JSON Sources** (Issue #96) |
 
 ---
 
