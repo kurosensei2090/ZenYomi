@@ -22,7 +22,7 @@ ZenYomi v1.1.0 introduces the **No-Code Visual Source Builder** (`VisualSourceBu
 
 | Build | Commit | Description |
 |---|---|---|
-| **Build 147** | `HEAD` | Improve Google Sign-In WebView compatibility and add direct **Google Drive** video detection in Custom Web Sites (Issue #97) |
+| **Build 147** | `ad3a693` | Improve Google Sign-In WebView compatibility and add direct **Google Drive** video detection in Custom Web Sites (Issue #97) |
 | **Build 146** | `cec521a` | Add **No-Code Visual Source Builder** (`VisualSourceBuilderActivity`) in **More → Custom JSON Sources** (Issue #96) |
 
 ---
