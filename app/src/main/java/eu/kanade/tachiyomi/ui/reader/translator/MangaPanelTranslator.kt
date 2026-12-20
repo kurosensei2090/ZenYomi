@@ -15,14 +15,19 @@ import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -64,8 +69,15 @@ object MangaPanelTranslator {
     private val _overlayVisible = MutableStateFlow(true)
     val overlayVisible: StateFlow<Boolean> = _overlayVisible.asStateFlow()
 
+    private val _overlayTheme = MutableStateFlow("light")
+    val overlayTheme: StateFlow<String> = _overlayTheme.asStateFlow()
+
     fun setOverlayVisible(visible: Boolean) {
         _overlayVisible.value = visible
+    }
+
+    fun setOverlayTheme(theme: String) {
+        _overlayTheme.value = theme
     }
 
     fun pageKey(page: ReaderPage): String {
@@ -107,6 +119,54 @@ object MangaPanelTranslator {
     fun clearPageTranslation(context: Context, key: String) {
         _translationsState.update { it - key }
         cacheFile(context, key).delete()
+    }
+
+    fun clearChapterTranslations(context: Context, pages: List<ReaderPage>) {
+        val keys = pages.map { pageKey(it) }
+        _translationsState.update { it - keys.toSet() }
+        keys.forEach { cacheFile(context, it).delete() }
+    }
+
+    suspend fun translateChapter(
+        context: Context,
+        pages: List<ReaderPage>,
+        script: OcrScript,
+        targetLang: String,
+        client: OkHttpClient,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): Int = withContext(Dispatchers.IO) {
+        val total = pages.size
+        var done = 0
+        var translatedCount = 0
+        onProgress(0, total)
+        for (page in pages) {
+            currentCoroutineContext().ensureActive()
+            val key = pageKey(page)
+            if (getCachedForPage(context, key) == null) {
+                if (page.stream == null) {
+                    val loader = page.chapter.pageLoader
+                    if (loader != null) {
+                        runCatching {
+                            loader.loadPage(page)
+                            withTimeoutOrNull(15_000L) {
+                                page.statusFlow.first { it == Page.State.READY || it == Page.State.ERROR }
+                            }
+                        }
+                    }
+                }
+                if (page.stream != null) {
+                    runCatching {
+                        translatePage(context, page, script, targetLang, client)
+                        translatedCount++
+                    }
+                }
+            } else {
+                translatedCount++
+            }
+            done++
+            onProgress(done, total)
+        }
+        translatedCount
     }
 
     suspend fun translatePage(

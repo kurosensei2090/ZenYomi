@@ -474,6 +474,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
         private var currentKey: String? = null
         private var currentResult: PageTranslationResult? = null
         private var showOverlay: Boolean = true
+        private var overlayTheme: String = "light"
         private var collectJob: Job? = null
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -495,10 +496,32 @@ open class ReaderPageImageView @JvmOverloads constructor(
             isFocusable = false
         }
 
+        private fun applyTheme(theme: String) {
+            overlayTheme = theme
+            when (theme) {
+                "dark" -> {
+                    bgPaint.color = Color.argb(242, 24, 24, 28)
+                    borderPaint.color = Color.argb(160, 120, 120, 130)
+                    textPaint.color = Color.WHITE
+                }
+                "translucent" -> {
+                    bgPaint.color = Color.argb(195, 255, 255, 255)
+                    borderPaint.color = Color.argb(110, 140, 140, 140)
+                    textPaint.color = Color.BLACK
+                }
+                else -> {
+                    bgPaint.color = Color.argb(242, 255, 255, 255)
+                    borderPaint.color = Color.argb(140, 160, 160, 160)
+                    textPaint.color = Color.BLACK
+                }
+            }
+        }
+
         fun updatePageKey(key: String) {
             currentKey = key
             currentResult = MangaPanelTranslator.translationsState.value[key]
             showOverlay = MangaPanelTranslator.overlayVisible.value
+            applyTheme(MangaPanelTranslator.overlayTheme.value)
             invalidate()
         }
 
@@ -509,12 +532,14 @@ open class ReaderPageImageView @JvmOverloads constructor(
                 combine(
                     MangaPanelTranslator.translationsState,
                     MangaPanelTranslator.overlayVisible,
-                ) { map, visible ->
+                    MangaPanelTranslator.overlayTheme,
+                ) { map, visible, theme ->
                     val k = currentKey
-                    (if (k != null) map[k] else null) to visible
-                }.collect { (res, visible) ->
+                    Triple(if (k != null) map[k] else null, visible, theme)
+                }.collect { (res, visible, theme) ->
                     currentResult = res
                     showOverlay = visible
+                    applyTheme(theme)
                     invalidate()
                 }
             }

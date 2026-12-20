@@ -31,13 +31,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,11 +52,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
 import eu.kanade.tachiyomi.ui.reader.translator.MangaPanelTranslator
 import eu.kanade.tachiyomi.ui.reader.translator.OcrScript
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import androidx.core.content.getSystemService
@@ -406,14 +414,59 @@ class ReaderActivity : BaseActivity() {
 
             val subtitlePrefs = remember { Injekt.get<SubtitlePreferences>() }
             val translatorEnabled by subtitlePrefs.enableSubtitleTranslator().collectAsState()
+            val autoTranslateManga by subtitlePrefs.mangaAutoTranslate().collectAsState()
+            val savedOcrScriptName by subtitlePrefs.mangaOcrScript().collectAsState()
+            val savedOverlayTheme by subtitlePrefs.mangaOverlayTheme().collectAsState()
+            val currentProvider by subtitlePrefs.subtitleTranslationProvider().collectAsState()
             var showTranslatePageDialog by remember { mutableStateOf(false) }
             var isTranslatingPage by remember { mutableStateOf(false) }
-            var selectedOcrScript by remember { mutableStateOf(OcrScript.AUTO) }
+            var chapterTranslateProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+            var selectedOcrScript by remember(savedOcrScriptName) {
+                mutableStateOf(
+                    OcrScript.entries.firstOrNull { it.name == savedOcrScriptName } ?: OcrScript.AUTO,
+                )
+            }
             var selectedTargetLang by remember {
                 mutableStateOf(subtitlePrefs.subtitleTranslationTargetLang().get())
             }
             val overlayVisible by MangaPanelTranslator.overlayVisible.collectAsState()
             val translationsMap by MangaPanelTranslator.translationsState.collectAsState()
+
+            LaunchedEffect(savedOverlayTheme) {
+                MangaPanelTranslator.setOverlayTheme(savedOverlayTheme)
+            }
+
+            LaunchedEffect(
+                autoTranslateManga,
+                state.currentPage,
+                state.viewerChapters?.currChapter,
+                selectedOcrScript,
+                selectedTargetLang,
+            ) {
+                if (!translatorEnabled || !autoTranslateManga) return@LaunchedEffect
+                val pages = state.viewerChapters?.currChapter?.pages ?: return@LaunchedEffect
+                val pageIdx = (state.currentPage - 1).coerceAtLeast(0)
+                val curPage = pages.getOrNull(pageIdx) ?: return@LaunchedEffect
+                val curKey = MangaPanelTranslator.pageKey(curPage)
+                if (MangaPanelTranslator.getCachedForPage(this@ReaderActivity, curKey) == null) {
+                    if (curPage.stream == null) {
+                        withTimeoutOrNull(10_000L) {
+                            curPage.statusFlow.first { it == Page.State.READY || it == Page.State.ERROR }
+                        }
+                    }
+                    if (curPage.stream != null) {
+                        runCatching {
+                            MangaPanelTranslator.translatePage(
+                                context = this@ReaderActivity,
+                                page = curPage,
+                                script = selectedOcrScript,
+                                targetLang = selectedTargetLang,
+                                client = Injekt.get<NetworkHelper>().client,
+                            )
+                        }
+                    }
+                }
+            }
 
             ReaderContentOverlay(
                 brightness = state.brightnessOverlayValue,
@@ -467,17 +520,28 @@ class ReaderActivity : BaseActivity() {
             )
 
             if (showTranslatePageDialog) {
-                val currentReaderPage = state.viewerChapters?.currChapter?.pages
-                    ?.getOrNull((state.currentPage - 1).coerceAtLeast(0))
+                val chapterPages = state.viewerChapters?.currChapter?.pages.orEmpty()
+                val currentReaderPage = chapterPages.getOrNull((state.currentPage - 1).coerceAtLeast(0))
                 val currentPageKey = currentReaderPage?.let { MangaPanelTranslator.pageKey(it) }
                 val hasCachedPage = currentPageKey != null && translationsMap.containsKey(currentPageKey)
+                val isBusy = isTranslatingPage || chapterTranslateProgress != null
 
                 AlertDialog(
-                    onDismissRequest = { if (!isTranslatingPage) showTranslatePageDialog = false },
-                    title = { Text("Translate Manga Page") },
+                    onDismissRequest = { if (!isBusy) showTranslatePageDialog = false },
+                    title = { Text("Manga Panel Translator") },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (isTranslatingPage) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                        ) {
+                            if (chapterTranslateProgress != null) {
+                                val (done, total) = chapterTranslateProgress!!
+                                Text("Translating chapter for offline reading: $done / $total")
+                                LinearProgressIndicator(
+                                    progress = { if (total > 0) done.toFloat() / total.toFloat() else 0f },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else if (isTranslatingPage) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -486,15 +550,46 @@ class ReaderActivity : BaseActivity() {
                                     Text("Running OCR & translating...")
                                 }
                             } else {
-                                if (hasCachedPage) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text("Show translation overlay", modifier = Modifier.weight(1f))
-                                        Switch(
-                                            checked = overlayVisible,
-                                            onCheckedChange = { MangaPanelTranslator.setOverlayVisible(it) },
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Auto-translate pages", modifier = Modifier.weight(1f))
+                                    Switch(
+                                        checked = autoTranslateManga,
+                                        onCheckedChange = { subtitlePrefs.mangaAutoTranslate().set(it) },
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Show translation overlay", modifier = Modifier.weight(1f))
+                                    Switch(
+                                        checked = overlayVisible,
+                                        onCheckedChange = { MangaPanelTranslator.setOverlayVisible(it) },
+                                    )
+                                }
+                                Text("Translation Engine:", style = MaterialTheme.typography.labelMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf("google" to "Google", "gemini" to "Gemini", "openai" to "OpenAI").forEach { (id, label) ->
+                                        FilterChip(
+                                            selected = currentProvider == id,
+                                            onClick = { subtitlePrefs.subtitleTranslationProvider().set(id) },
+                                            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                        )
+                                    }
+                                }
+                                Text("Bubble Style:", style = MaterialTheme.typography.labelMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf("light" to "Light", "dark" to "Dark", "translucent" to "Translucent").forEach { (id, label) ->
+                                        FilterChip(
+                                            selected = savedOverlayTheme == id,
+                                            onClick = {
+                                                subtitlePrefs.mangaOverlayTheme().set(id)
+                                                MangaPanelTranslator.setOverlayTheme(id)
+                                            },
+                                            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                                         )
                                     }
                                 }
@@ -507,12 +602,18 @@ class ReaderActivity : BaseActivity() {
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { selectedOcrScript = script }
+                                            .clickable {
+                                                selectedOcrScript = script
+                                                subtitlePrefs.mangaOcrScript().set(script.name)
+                                            }
                                             .padding(vertical = 2.dp),
                                     ) {
                                         RadioButton(
                                             selected = selectedOcrScript == script,
-                                            onClick = { selectedOcrScript = script },
+                                            onClick = {
+                                                selectedOcrScript = script
+                                                subtitlePrefs.mangaOcrScript().set(script.name)
+                                            },
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Text(script.label, style = MaterialTheme.typography.bodySmall)
@@ -525,19 +626,25 @@ class ReaderActivity : BaseActivity() {
                                 LazyColumn(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = 150.dp),
+                                        .heightIn(max = 130.dp),
                                 ) {
                                     items(SubtitleTranslator.SUPPORTED_LANGUAGES) { lang ->
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable { selectedTargetLang = lang.code }
+                                                .clickable {
+                                                    selectedTargetLang = lang.code
+                                                    subtitlePrefs.subtitleTranslationTargetLang().set(lang.code)
+                                                }
                                                 .padding(vertical = 2.dp),
                                         ) {
                                             RadioButton(
                                                 selected = selectedTargetLang == lang.code,
-                                                onClick = { selectedTargetLang = lang.code },
+                                                onClick = {
+                                                    selectedTargetLang = lang.code
+                                                    subtitlePrefs.subtitleTranslationTargetLang().set(lang.code)
+                                                },
                                             )
                                             Spacer(Modifier.width(4.dp))
                                             Text(lang.displayName, style = MaterialTheme.typography.bodySmall)
@@ -548,22 +655,45 @@ class ReaderActivity : BaseActivity() {
                         }
                     },
                     confirmButton = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (hasCachedPage && !isTranslatingPage && currentPageKey != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (chapterPages.isNotEmpty() && !isBusy) {
                                 TextButton(
                                     onClick = {
-                                        MangaPanelTranslator.clearPageTranslation(this@ReaderActivity, currentPageKey)
-                                        toast("Cleared page translation")
+                                        subtitlePrefs.subtitleTranslationTargetLang().set(selectedTargetLang)
+                                        subtitlePrefs.mangaOcrScript().set(selectedOcrScript.name)
+                                        chapterTranslateProgress = 0 to chapterPages.size
+                                        lifecycleScope.launch {
+                                            try {
+                                                val client = Injekt.get<NetworkHelper>().client
+                                                val count = MangaPanelTranslator.translateChapter(
+                                                    context = this@ReaderActivity,
+                                                    pages = chapterPages,
+                                                    script = selectedOcrScript,
+                                                    targetLang = selectedTargetLang,
+                                                    client = client,
+                                                    onProgress = { done, total ->
+                                                        chapterTranslateProgress = done to total
+                                                    },
+                                                )
+                                                toast("Translated $count page(s) for offline reading")
+                                                showTranslatePageDialog = false
+                                            } catch (e: Exception) {
+                                                toast("Chapter translation failed: ${e.message}")
+                                            } finally {
+                                                chapterTranslateProgress = null
+                                            }
+                                        }
                                     },
                                 ) {
-                                    Text("Clear")
+                                    Text("Translate Chapter")
                                 }
                             }
                             TextButton(
-                                enabled = !isTranslatingPage && currentReaderPage != null,
+                                enabled = !isBusy && currentReaderPage != null,
                                 onClick = {
                                     val pageToTranslate = currentReaderPage ?: return@TextButton
                                     subtitlePrefs.subtitleTranslationTargetLang().set(selectedTargetLang)
+                                    subtitlePrefs.mangaOcrScript().set(selectedOcrScript.name)
                                     isTranslatingPage = true
                                     lifecycleScope.launch {
                                         try {
@@ -585,16 +715,28 @@ class ReaderActivity : BaseActivity() {
                                     }
                                 },
                             ) {
-                                Text(if (hasCachedPage) "Re-translate" else "Translate")
+                                Text(if (hasCachedPage) "Re-translate" else "Translate Page")
                             }
                         }
                     },
                     dismissButton = {
-                        TextButton(
-                            enabled = !isTranslatingPage,
-                            onClick = { showTranslatePageDialog = false },
-                        ) {
-                            Text("Close")
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (chapterPages.isNotEmpty() && !isBusy) {
+                                TextButton(
+                                    onClick = {
+                                        MangaPanelTranslator.clearChapterTranslations(this@ReaderActivity, chapterPages)
+                                        toast("Cleared chapter translations")
+                                    },
+                                ) {
+                                    Text("Clear All")
+                                }
+                            }
+                            TextButton(
+                                enabled = !isBusy,
+                                onClick = { showTranslatePageDialog = false },
+                            ) {
+                                Text("Close")
+                            }
                         }
                     },
                 )
