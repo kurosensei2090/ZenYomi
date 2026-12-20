@@ -236,30 +236,16 @@ object MangaPanelTranslator {
             )
             try {
                 if (bitmap.height <= tileHeight + 200) {
-                    val (ocrBmp, invScale, ownsBmp) = prepareTileForOcr(bitmap)
-                    try {
-                        val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBmp, 0)))
-                        allCandidatesByScript[s]?.addAll(
-                            extractBlocksFromVisionText(vt, bitmap, yOffset = 0f, invScale = invScale),
-                        )
-                    } finally {
-                        if (ownsBmp) ocrBmp.recycle()
-                    }
+                    val normalBlocks = runTileBothPasses(recognizer, bitmap, bitmap, yOffset = 0f)
+                    allCandidatesByScript[s]?.addAll(normalBlocks)
                 } else {
                     var y = 0
                     while (y < bitmap.height) {
                         val h = min(tileHeight, bitmap.height - y)
                         val tile = Bitmap.createBitmap(bitmap, 0, y, bitmap.width, h)
                         try {
-                            val (ocrBmp, invScale, ownsBmp) = prepareTileForOcr(tile)
-                            try {
-                                val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBmp, 0)))
-                                allCandidatesByScript[s]?.addAll(
-                                    extractBlocksFromVisionText(vt, bitmap, yOffset = y.toFloat(), invScale = invScale),
-                                )
-                            } finally {
-                                if (ownsBmp) ocrBmp.recycle()
-                            }
+                            val tileBlocks = runTileBothPasses(recognizer, tile, bitmap, yOffset = y.toFloat())
+                            allCandidatesByScript[s]?.addAll(tileBlocks)
                         } finally {
                             tile.recycle()
                         }
@@ -297,7 +283,50 @@ object MangaPanelTranslator {
         return primary
     }
 
-    private fun prepareTileForOcr(source: Bitmap): Triple<Bitmap, Float, Boolean> {
+    private fun runTileBothPasses(
+        recognizer: com.google.mlkit.vision.text.TextRecognizer,
+        tile: Bitmap,
+        fullBitmap: Bitmap,
+        yOffset: Float,
+    ): List<TranslatedPanelBlock> {
+        val normalBlocks = run {
+            val (ocrBmp, invScale, ownsBmp) = prepareTileForOcr(tile, invert = false)
+            try {
+                val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBmp, 0)))
+                extractBlocksFromVisionText(vt, fullBitmap, yOffset = yOffset, invScale = invScale, isInverted = false)
+            } finally {
+                if (ownsBmp) ocrBmp.recycle()
+            }
+        }
+        val invertedBlocks = run {
+            val (invBmp, invScale, ownsBmp) = prepareTileForOcr(tile, invert = true)
+            try {
+                val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(invBmp, 0)))
+                extractBlocksFromVisionText(vt, fullBitmap, yOffset = yOffset, invScale = invScale, isInverted = true)
+            } finally {
+                if (ownsBmp) invBmp.recycle()
+            }
+        }
+        val combined = normalBlocks.toMutableList()
+        for (ib in invertedBlocks) {
+            val overlapsNormal = normalBlocks.any { nb ->
+                val ix = max(nb.x, ib.x)
+                val iy = max(nb.y, ib.y)
+                val ir = min(nb.x + nb.width, ib.x + ib.width)
+                val ibot = min(nb.y + nb.height, ib.y + ib.height)
+                if (ir <= ix || ibot <= iy) return@any false
+                val interArea = (ir - ix) * (ibot - iy)
+                val minArea = min(nb.width * nb.height, ib.width * ib.height).coerceAtLeast(1f)
+                interArea / minArea > 0.3f
+            }
+            if (!overlapsNormal && ib.originalText.length >= 2) {
+                combined.add(ib)
+            }
+        }
+        return combined
+    }
+
+    private fun prepareTileForOcr(source: Bitmap, invert: Boolean = false): Triple<Bitmap, Float, Boolean> {
         val scale = if (source.width < 1200) {
             (1600f / source.width.coerceAtLeast(1)).coerceIn(1.25f, 2.0f)
         } else {
@@ -307,16 +336,27 @@ object MangaPanelTranslator {
         val targetH = (source.height * scale).toInt().coerceAtLeast(1)
         val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val contrast = 1.2f
-        val translate = (-0.5f * contrast + 0.5f) * 255f
-        val cm = ColorMatrix(
-            floatArrayOf(
-                contrast, 0f, 0f, 0f, translate,
-                0f, contrast, 0f, 0f, translate,
-                0f, 0f, contrast, 0f, translate,
-                0f, 0f, 0f, 1f, 0f,
-            ),
-        )
+        val cm = if (invert) {
+            ColorMatrix(
+                floatArrayOf(
+                    -1f, 0f, 0f, 0f, 255f,
+                    0f, -1f, 0f, 0f, 255f,
+                    0f, 0f, -1f, 0f, 255f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            )
+        } else {
+            val contrast = 1.2f
+            val translate = (-0.5f * contrast + 0.5f) * 255f
+            ColorMatrix(
+                floatArrayOf(
+                    contrast, 0f, 0f, 0f, translate,
+                    0f, contrast, 0f, 0f, translate,
+                    0f, 0f, contrast, 0f, translate,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            )
+        }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             colorFilter = ColorMatrixColorFilter(cm)
         }
@@ -334,6 +374,7 @@ object MangaPanelTranslator {
         sourceBitmap: Bitmap,
         yOffset: Float,
         invScale: Float = 1f,
+        isInverted: Boolean = false,
     ): List<TranslatedPanelBlock> {
         val out = mutableListOf<TranslatedPanelBlock>()
         for (block in visionText.textBlocks) {
@@ -378,7 +419,8 @@ object MangaPanelTranslator {
                             val horizOverlap = min(cur.right, cand.right) - max(cur.left, cand.left)
                             val vertGap = max(0f, max(cur.top, cand.top) - min(cur.bottom, cand.bottom))
                             val sameColumn = horizOverlap > -medianH * 0.45f && vertGap <= medianH * 1.6f
-                            if (sameColumn && !hasDarkBorderBetween(sourceBitmap, cur, cand)) {
+                            val borderBlocked = !isInverted && hasDarkBorderBetween(sourceBitmap, cur, cand)
+                            if (sameColumn && !borderBlocked) {
                                 visited[j] = true
                                 clusterIndices.add(j)
                             }
