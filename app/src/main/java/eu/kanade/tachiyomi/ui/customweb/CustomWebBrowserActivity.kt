@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GppGood
@@ -413,6 +414,20 @@ class CustomWebBrowserActivity : BaseActivity() {
                                 ) {
                                     Icon(Icons.Outlined.PlayArrow, contentDescription = "Play Stream")
                                 }
+                            }
+                            IconButton(
+                                onClick = {
+                                    val urlToOpen = currentUrlState.value
+                                    if (urlToOpen.startsWith("http://", true) || urlToOpen.startsWith("https://", true)) {
+                                        runCatching {
+                                            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(urlToOpen)))
+                                        }.onFailure {
+                                            toast("No browser app found")
+                                        }
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Open in Browser")
                             }
                             IconButton(onClick = { webViewRef?.reload() }) {
                                 Icon(Icons.Outlined.Refresh, contentDescription = "Reload")
