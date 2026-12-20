@@ -39,7 +39,7 @@ ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **G
 
 | Build | Commit | Description |
 |---|---|---|
-| **Build 153** | `HEAD` | Add **Auto-translate pages**, **Translate Chapter (Offline)**, and **Engine / Bubble Style** selectors to Manga Panel Translation (Issue #79) |
+| **Build 153** | `47b489d` | Add **Auto-translate pages**, **Translate Chapter (Offline)**, and **Engine / Bubble Style** selectors to Manga Panel Translation (Issue #79) |
 | **Build 152** | `089a960` | Optimize B&W Japanese manga OCR with upscaling, contrast boost, furigana filtering, and RTL vertical column grouping |
 | **Build 151** | `d124222` | Add **Open in Browser** button in `CustomWebBrowserActivity` for Google Account / external browser handoff (Issue #97) |
 | **Build 150** | `0fb677e` | Remove experimental **Custom JSON Sources & Visual Source Builder** feature to keep the app clean and lightweight (Issue #98) |
