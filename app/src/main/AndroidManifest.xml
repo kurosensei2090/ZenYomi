@@ -243,11 +243,6 @@
             android:exported="false" />
 
         <activity
-            android:name=".ui.customweb.VisualSourceBuilderActivity"
-            android:configChanges="uiMode|orientation|screenSize"
-            android:exported="false" />
-
-        <activity
             android:name=".extension.manga.util.MangaExtensionInstallActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />

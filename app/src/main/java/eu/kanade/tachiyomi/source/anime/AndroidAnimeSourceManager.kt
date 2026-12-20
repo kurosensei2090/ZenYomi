@@ -50,14 +50,12 @@ class AndroidAnimeSourceManager(
 
     init {
         val cloudStreamManager = eu.kanade.tachiyomi.extension.anime.cloudstream.CloudStreamManager.getInstance(context)
-        val customJsonManager = eu.kanade.tachiyomi.source.anime.custom.CustomAnimeSourceManager.getInstance(context)
 
         scope.launch {
             combine(
                 extensionManager.installedExtensionsFlow,
                 cloudStreamManager.installedSourcesFlow,
-                customJsonManager.sourcesFlow,
-            ) { extensions, csSources, customJsonSources ->
+            ) { extensions, csSources ->
                 val mutableMap = ConcurrentHashMap<Long, AnimeSource>(
                     mapOf(
                         LocalAnimeSource.ID to LocalAnimeSource(
@@ -79,10 +77,6 @@ class AndroidAnimeSourceManager(
                 csSources.forEach { csSource ->
                     mutableMap[csSource.id] = csSource
                     registerStubSource(StubAnimeSource(csSource.id, csSource.lang, csSource.name))
-                }
-                customJsonSources.forEach { jsonSource ->
-                    mutableMap[jsonSource.id] = jsonSource
-                    registerStubSource(StubAnimeSource(jsonSource.id, jsonSource.lang, jsonSource.name))
                 }
                 sourcesMapFlow.value = mutableMap
                 _isInitialized.value = true
