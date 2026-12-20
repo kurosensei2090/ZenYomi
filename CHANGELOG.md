@@ -41,7 +41,7 @@ ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **G
 
 | Build | Commit | Description |
 |---|---|---|
-| **Build 154** | `HEAD` | Separate joined/adjacent speech bubbles via line clustering and bubble-outline border detection (Issue #79) |
+| **Build 154** | `c6d1644` | Separate joined/adjacent speech bubbles via line clustering and bubble-outline border detection (Issue #79) |
 | **Build 153** | `47b489d` | Add **Auto-translate pages**, **Translate Chapter (Offline)**, and **Engine / Bubble Style** selectors to Manga Panel Translation (Issue #79) |
 | **Build 152** | `089a960` | Optimize B&W Japanese manga OCR with upscaling, contrast boost, furigana filtering, and RTL vertical column grouping |
 | **Build 151** | `d124222` | Add **Open in Browser** button in `CustomWebBrowserActivity` for Google Account / external browser handoff (Issue #97) |
