@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.1.0] - 2026-12-20
 
-### 🌟 Overview of Release 1.1.0 (Builds 146 – 151)
-ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **Google Drive** video detection in Custom Web Sites (#97, Build 147), adds **In-Reader Manga Panel Translation** using on-device ML Kit OCR + ZenYomi's translation engines (#79, Build 148), improves full-panel manga/webtoon OCR detection with **Auto-detect (All Scripts)** and vertical image tiling (#79, Build 149), removes the experimental **Custom JSON Sources / Visual Source Builder** feature to keep the app clean and lightweight (#98, Build 150), and adds an **Open in Browser** button to `CustomWebBrowserActivity` (#97, Build 151).
+### 🌟 Overview of Release 1.1.0 (Builds 146 – 152)
+ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **Google Drive** video detection in Custom Web Sites (#97, Build 147), adds **In-Reader Manga Panel Translation** using on-device ML Kit OCR + ZenYomi's translation engines (#79, Build 148), improves full-panel manga/webtoon OCR detection with **Auto-detect (All Scripts)** and vertical image tiling (#79, Build 149), removes the experimental **Custom JSON Sources / Visual Source Builder** feature to keep the app clean and lightweight (#98, Build 150), adds an **Open in Browser** button to `CustomWebBrowserActivity` (#97, Build 151), and optimizes B&W Japanese manga OCR with pre-OCR upscaling, contrast enhancement, furigana filtering, and right-to-left vertical column merging (Build 152).
 
 ### 🎨 New Features & Changes
+- **B&W Japanese Manga OCR & Vertical Column Grouping (Build 152)**:
+  - Added pre-OCR upscaling (`< 1200px` → up to `2x`) and contrast enhancement (`prepareTileForOcr`) to sharpen Kanji/Kana on B&W manga scans.
+  - Filtered tiny furigana outlier lines (`< 45%` of reference thickness) and merged adjacent vertical CJK speech-bubble columns in right-to-left order (`mergeOverlappingBlocks`) so full sentences translate cleanly and fit larger bubble overlays.
 - **Open in External Browser in Custom Web Sites (Issue #97, Build 151)**:
   - Added an **Open in Browser** (`Icons.AutoMirrored.Outlined.OpenInNew`) action to `CustomWebBrowserActivity`'s top bar so pages requiring Google Account sign-in (which Google blocks in all embedded Android `WebView`s) can be opened in the system browser in one tap.
 - **Remove Custom JSON Sources & Visual Source Builder (Issue #98, Build 150)**:
@@ -32,6 +35,7 @@ ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **G
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 152** | `HEAD` | Optimize B&W Japanese manga OCR with upscaling, contrast boost, furigana filtering, and RTL vertical column grouping |
 | **Build 151** | `d124222` | Add **Open in Browser** button in `CustomWebBrowserActivity` for Google Account / external browser handoff (Issue #97) |
 | **Build 150** | `0fb677e` | Remove experimental **Custom JSON Sources & Visual Source Builder** feature to keep the app clean and lightweight (Issue #98) |
 | **Build 149** | `4148cba` | Add **Auto-detect (All Scripts)** OCR and vertical tiling for tall Webtoon/manga pages in `MangaPanelTranslator` (Issue #79) |

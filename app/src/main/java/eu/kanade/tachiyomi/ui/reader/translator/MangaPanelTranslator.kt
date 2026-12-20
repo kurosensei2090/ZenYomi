@@ -3,6 +3,10 @@ package eu.kanade.tachiyomi.ui.reader.translator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
@@ -174,16 +178,28 @@ object MangaPanelTranslator {
             )
             try {
                 if (bitmap.height <= tileHeight + 200) {
-                    val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
-                    allCandidatesByScript[s]?.addAll(extractBlocksFromVisionText(vt, yOffset = 0f))
+                    val (ocrBmp, invScale, ownsBmp) = prepareTileForOcr(bitmap)
+                    try {
+                        val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBmp, 0)))
+                        allCandidatesByScript[s]?.addAll(extractBlocksFromVisionText(vt, yOffset = 0f, invScale = invScale))
+                    } finally {
+                        if (ownsBmp) ocrBmp.recycle()
+                    }
                 } else {
                     var y = 0
                     while (y < bitmap.height) {
                         val h = min(tileHeight, bitmap.height - y)
                         val tile = Bitmap.createBitmap(bitmap, 0, y, bitmap.width, h)
                         try {
-                            val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(tile, 0)))
-                            allCandidatesByScript[s]?.addAll(extractBlocksFromVisionText(vt, yOffset = y.toFloat()))
+                            val (ocrBmp, invScale, ownsBmp) = prepareTileForOcr(tile)
+                            try {
+                                val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBmp, 0)))
+                                allCandidatesByScript[s]?.addAll(
+                                    extractBlocksFromVisionText(vt, yOffset = y.toFloat(), invScale = invScale),
+                                )
+                            } finally {
+                                if (ownsBmp) ocrBmp.recycle()
+                            }
                         } finally {
                             tile.recycle()
                         }
@@ -221,18 +237,80 @@ object MangaPanelTranslator {
         return primary
     }
 
-    private fun extractBlocksFromVisionText(visionText: Text, yOffset: Float): List<TranslatedPanelBlock> {
+    private fun prepareTileForOcr(source: Bitmap): Triple<Bitmap, Float, Boolean> {
+        val scale = if (source.width < 1200) {
+            (1600f / source.width.coerceAtLeast(1)).coerceIn(1.25f, 2.0f)
+        } else {
+            1f
+        }
+        val targetW = (source.width * scale).toInt().coerceAtLeast(1)
+        val targetH = (source.height * scale).toInt().coerceAtLeast(1)
+        val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val contrast = 1.2f
+        val translate = (-0.5f * contrast + 0.5f) * 255f
+        val cm = ColorMatrix(
+            floatArrayOf(
+                contrast, 0f, 0f, 0f, translate,
+                0f, contrast, 0f, 0f, translate,
+                0f, 0f, contrast, 0f, translate,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        )
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(cm)
+        }
+        canvas.drawBitmap(
+            source,
+            android.graphics.Rect(0, 0, source.width, source.height),
+            android.graphics.Rect(0, 0, targetW, targetH),
+            paint,
+        )
+        return Triple(out, 1f / scale, true)
+    }
+
+    private fun extractBlocksFromVisionText(
+        visionText: Text,
+        yOffset: Float,
+        invScale: Float = 1f,
+    ): List<TranslatedPanelBlock> {
         return visionText.textBlocks.mapNotNull { block ->
             val box = block.boundingBox ?: return@mapNotNull null
-            val cleaned = block.text.replace("\n", " ").trim()
-            if (cleaned.isBlank() || box.width() <= 4 || box.height() <= 4) return@mapNotNull null
-            val firstLine = block.lines.firstOrNull()
+            if (box.width() <= 4 || box.height() <= 4) return@mapNotNull null
+
+            val lines = block.lines
+            val cleaned = if (lines.size >= 2) {
+                val thicknesses = lines.mapNotNull { line ->
+                    line.boundingBox?.let { min(it.width(), it.height()).toFloat() }
+                }.sorted()
+                val refThickness = thicknesses.getOrElse((thicknesses.size * 3) / 4) { 0f }
+                val filteredLines = lines.filter { line ->
+                    val lb = line.boundingBox ?: return@filter true
+                    min(lb.width(), lb.height()) >= refThickness * 0.45f
+                }.ifEmpty { lines }
+
+                val isVerticalBlock = box.height() > box.width() * 1.15f
+                val orderedLines = if (isVerticalBlock) {
+                    filteredLines.sortedWith(
+                        compareByDescending<Text.Line> { it.boundingBox?.centerX() ?: 0 }
+                            .thenBy { it.boundingBox?.top ?: 0 },
+                    )
+                } else {
+                    filteredLines
+                }
+                orderedLines.joinToString(" ") { it.text.trim() }.trim()
+            } else {
+                block.text.replace("\n", " ").trim()
+            }
+
+            if (cleaned.isBlank()) return@mapNotNull null
+            val firstLine = lines.firstOrNull()
             val angle = firstLine?.angle ?: 0f
             TranslatedPanelBlock(
-                x = box.left.toFloat(),
-                y = box.top.toFloat() + yOffset,
-                width = box.width().toFloat(),
-                height = box.height().toFloat(),
+                x = box.left.toFloat() * invScale,
+                y = box.top.toFloat() * invScale + yOffset,
+                width = box.width().toFloat() * invScale,
+                height = box.height().toFloat() * invScale,
                 angle = angle,
                 originalText = cleaned,
                 translatedText = "",
@@ -262,35 +340,71 @@ object MangaPanelTranslator {
         return result
     }
 
-    private fun mergeOverlappingBlocks(blocks: List<TranslatedPanelBlock>): List<TranslatedPanelBlock> {
-        val result = mutableListOf<TranslatedPanelBlock>()
-        for (current in blocks) {
-            val idx = result.indexOfLast { existing ->
-                abs(existing.angle - current.angle) < 12f &&
-                    existing.x < (current.x + current.width + 12f) &&
-                    (existing.x + existing.width + 12f) > current.x &&
-                    existing.y < (current.y + current.height + 12f) &&
-                    (existing.y + existing.height + 12f) > current.y
-            }
-            if (idx != -1) {
-                val r1 = result[idx]
-                val minX = min(r1.x, current.x)
-                val minY = min(r1.y, current.y)
-                val maxX = max(r1.x + r1.width, current.x + current.width)
-                val maxY = max(r1.y + r1.height, current.y + current.height)
-                result[idx] = r1.copy(
-                    x = minX,
-                    y = minY,
-                    width = maxX - minX,
-                    height = maxY - minY,
-                    angle = (r1.angle + current.angle) / 2f,
-                    originalText = "${r1.originalText} ${current.originalText}".trim(),
-                )
-            } else {
-                result.add(current)
-            }
+    private fun containsCjk(text: String): Boolean {
+        return text.any { ch ->
+            val code = ch.code
+            (code in 0x3040..0x30FF) || (code in 0x4E00..0x9FFF) || (code in 0xAC00..0xD7AF)
         }
-        return result
+    }
+
+    private fun mergeOverlappingBlocks(blocks: List<TranslatedPanelBlock>): List<TranslatedPanelBlock> {
+        var currentList = blocks.toMutableList()
+        var mergedAny = true
+        while (mergedAny) {
+            mergedAny = false
+            val nextList = mutableListOf<TranslatedPanelBlock>()
+            for (current in currentList) {
+                val idx = nextList.indexOfLast { existing ->
+                    if (abs(existing.angle - current.angle) >= 15f) return@indexOfLast false
+                    val directOverlap = existing.x < (current.x + current.width + 12f) &&
+                        (existing.x + existing.width + 12f) > current.x &&
+                        existing.y < (current.y + current.height + 12f) &&
+                        (existing.y + existing.height + 12f) > current.y
+                    if (directOverlap) return@indexOfLast true
+
+                    // Merge adjacent vertical Japanese/CJK columns inside the same speech bubble
+                    val bothVerticalOrCjk = (existing.height > existing.width * 1.15f && current.height > current.width * 1.15f) ||
+                        (containsCjk(existing.originalText) && containsCjk(current.originalText))
+                    if (!bothVerticalOrCjk) return@indexOfLast false
+
+                    val overlapY = min(existing.y + existing.height, current.y + current.height) - max(existing.y, current.y)
+                    val minH = min(existing.height, current.height).coerceAtLeast(1f)
+                    val gapX = max(0f, max(existing.x, current.x) - min(existing.x + existing.width, current.x + current.width))
+                    val maxColGap = max(existing.width, current.width).coerceIn(22f, 54f) * 1.15f
+                    (overlapY / minH) > 0.35f && gapX <= maxColGap
+                }
+                if (idx != -1) {
+                    val r1 = nextList[idx]
+                    val minX = min(r1.x, current.x)
+                    val minY = min(r1.y, current.y)
+                    val maxX = max(r1.x + r1.width, current.x + current.width)
+                    val maxY = max(r1.y + r1.height, current.y + current.height)
+                    val isRtlCjk = containsCjk(r1.originalText) || containsCjk(current.originalText)
+                    val joinedText = if (isRtlCjk) {
+                        if (r1.x >= current.x) {
+                            "${r1.originalText} ${current.originalText}"
+                        } else {
+                            "${current.originalText} ${r1.originalText}"
+                        }
+                    } else {
+                        "${r1.originalText} ${current.originalText}"
+                    }.trim()
+                    nextList[idx] = r1.copy(
+                        x = minX,
+                        y = minY,
+                        width = maxX - minX,
+                        height = maxY - minY,
+                        angle = (r1.angle + current.angle) / 2f,
+                        originalText = joinedText,
+                    )
+                    mergedAny = true
+                } else {
+                    nextList.add(current)
+                }
+            }
+            currentList = nextList
+        }
+        return currentList
     }
 
     private fun saveCache(context: Context, key: String, result: PageTranslationResult) {
