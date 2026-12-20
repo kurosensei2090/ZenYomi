@@ -187,17 +187,15 @@ object MangaPanelTranslator {
         val imgW = bitmap.width
         val imgH = bitmap.height
 
-        val rawBlocks = try {
-            runOcrOnBitmapTiled(bitmap, script)
+        val merged = try {
+            val rawBlocks = runOcrOnBitmapTiled(bitmap, script)
+            if (rawBlocks.isEmpty()) {
+                throw IllegalStateException("No text detected on this page")
+            }
+            mergeOverlappingBlocks(rawBlocks, bitmap)
         } finally {
             bitmap.recycle()
         }
-
-        if (rawBlocks.isEmpty()) {
-            throw IllegalStateException("No text detected on this page")
-        }
-
-        val merged = mergeOverlappingBlocks(rawBlocks)
         val translatedTexts = SubtitleTranslator.translateLinesBatch(
             client = client,
             texts = merged.map { it.originalText },
@@ -241,7 +239,9 @@ object MangaPanelTranslator {
                     val (ocrBmp, invScale, ownsBmp) = prepareTileForOcr(bitmap)
                     try {
                         val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBmp, 0)))
-                        allCandidatesByScript[s]?.addAll(extractBlocksFromVisionText(vt, yOffset = 0f, invScale = invScale))
+                        allCandidatesByScript[s]?.addAll(
+                            extractBlocksFromVisionText(vt, bitmap, yOffset = 0f, invScale = invScale),
+                        )
                     } finally {
                         if (ownsBmp) ocrBmp.recycle()
                     }
@@ -255,7 +255,7 @@ object MangaPanelTranslator {
                             try {
                                 val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBmp, 0)))
                                 allCandidatesByScript[s]?.addAll(
-                                    extractBlocksFromVisionText(vt, yOffset = y.toFloat(), invScale = invScale),
+                                    extractBlocksFromVisionText(vt, bitmap, yOffset = y.toFloat(), invScale = invScale),
                                 )
                             } finally {
                                 if (ownsBmp) ocrBmp.recycle()
@@ -331,14 +331,83 @@ object MangaPanelTranslator {
 
     private fun extractBlocksFromVisionText(
         visionText: Text,
+        sourceBitmap: Bitmap,
         yOffset: Float,
         invScale: Float = 1f,
     ): List<TranslatedPanelBlock> {
-        return visionText.textBlocks.mapNotNull { block ->
-            val box = block.boundingBox ?: return@mapNotNull null
-            if (box.width() <= 4 || box.height() <= 4) return@mapNotNull null
+        val out = mutableListOf<TranslatedPanelBlock>()
+        for (block in visionText.textBlocks) {
+            val box = block.boundingBox ?: continue
+            if (box.width() <= 4 || box.height() <= 4) continue
 
             val lines = block.lines
+            val isVerticalBlock = box.height() > box.width() * 1.15f && containsCjk(block.text)
+
+            if (lines.size >= 2 && !isVerticalBlock) {
+                val lineRects = lines.mapNotNull { line ->
+                    val lb = line.boundingBox ?: return@mapNotNull null
+                    val txt = line.text.trim()
+                    if (txt.isBlank()) return@mapNotNull null
+                    Triple(
+                        line,
+                        android.graphics.RectF(
+                            lb.left * invScale,
+                            lb.top * invScale + yOffset,
+                            lb.right * invScale,
+                            lb.bottom * invScale + yOffset,
+                        ),
+                        txt,
+                    )
+                }
+                if (lineRects.isEmpty()) continue
+                val heights = lineRects.map { it.second.height() }.sorted()
+                val medianH = heights[heights.size / 2].coerceAtLeast(8f)
+
+                val n = lineRects.size
+                val visited = BooleanArray(n)
+                for (i in 0 until n) {
+                    if (visited[i]) continue
+                    val clusterIndices = mutableListOf(i)
+                    visited[i] = true
+                    var qIdx = 0
+                    while (qIdx < clusterIndices.size) {
+                        val cur = lineRects[clusterIndices[qIdx++]].second
+                        for (j in 0 until n) {
+                            if (visited[j]) continue
+                            val cand = lineRects[j].second
+                            val horizOverlap = min(cur.right, cand.right) - max(cur.left, cand.left)
+                            val vertGap = max(0f, max(cur.top, cand.top) - min(cur.bottom, cand.bottom))
+                            val sameColumn = horizOverlap > -medianH * 0.45f && vertGap <= medianH * 1.6f
+                            if (sameColumn && !hasDarkBorderBetween(sourceBitmap, cur, cand)) {
+                                visited[j] = true
+                                clusterIndices.add(j)
+                            }
+                        }
+                    }
+                    val clusterItems = clusterIndices.map { lineRects[it] }
+                        .sortedBy { it.second.top }
+                    val minX = clusterItems.minOf { it.second.left }
+                    val minY = clusterItems.minOf { it.second.top }
+                    val maxX = clusterItems.maxOf { it.second.right }
+                    val maxY = clusterItems.maxOf { it.second.bottom }
+                    val joined = clusterItems.joinToString(" ") { it.third }.trim()
+                    if (joined.isNotBlank()) {
+                        out.add(
+                            TranslatedPanelBlock(
+                                x = minX,
+                                y = minY,
+                                width = (maxX - minX).coerceAtLeast(8f),
+                                height = (maxY - minY).coerceAtLeast(8f),
+                                angle = clusterItems.first().first.angle,
+                                originalText = joined,
+                                translatedText = "",
+                            ),
+                        )
+                    }
+                }
+                continue
+            }
+
             val cleaned = if (lines.size >= 2) {
                 val thicknesses = lines.mapNotNull { line ->
                     line.boundingBox?.let { min(it.width(), it.height()).toFloat() }
@@ -349,7 +418,6 @@ object MangaPanelTranslator {
                     min(lb.width(), lb.height()) >= refThickness * 0.45f
                 }.ifEmpty { lines }
 
-                val isVerticalBlock = box.height() > box.width() * 1.15f
                 val orderedLines = if (isVerticalBlock) {
                     filteredLines.sortedWith(
                         compareByDescending<Text.Line> { it.boundingBox?.centerX() ?: 0 }
@@ -363,19 +431,92 @@ object MangaPanelTranslator {
                 block.text.replace("\n", " ").trim()
             }
 
-            if (cleaned.isBlank()) return@mapNotNull null
+            if (cleaned.isBlank()) continue
             val firstLine = lines.firstOrNull()
             val angle = firstLine?.angle ?: 0f
-            TranslatedPanelBlock(
-                x = box.left.toFloat() * invScale,
-                y = box.top.toFloat() * invScale + yOffset,
-                width = box.width().toFloat() * invScale,
-                height = box.height().toFloat() * invScale,
-                angle = angle,
-                originalText = cleaned,
-                translatedText = "",
+            out.add(
+                TranslatedPanelBlock(
+                    x = box.left.toFloat() * invScale,
+                    y = box.top.toFloat() * invScale + yOffset,
+                    width = box.width().toFloat() * invScale,
+                    height = box.height().toFloat() * invScale,
+                    angle = angle,
+                    originalText = cleaned,
+                    translatedText = "",
+                ),
             )
         }
+        return out
+    }
+
+    private fun hasDarkBorderBetween(
+        bitmap: Bitmap,
+        r1: android.graphics.RectF,
+        r2: android.graphics.RectF,
+    ): Boolean {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 2 || h <= 2) return false
+
+        val overlapYTop = max(r1.top, r2.top).toInt().coerceIn(0, h - 1)
+        val overlapYBottom = min(r1.bottom, r2.bottom).toInt().coerceIn(0, h - 1)
+        val gapXStart = min(r1.right, r2.right).toInt().coerceIn(0, w - 1)
+        val gapXEnd = max(r1.left, r2.left).toInt().coerceIn(0, w - 1)
+
+        if (overlapYBottom - overlapYTop >= 8 && gapXEnd - gapXStart in 2..120) {
+            val stepY = ((overlapYBottom - overlapYTop) / 10).coerceAtLeast(1)
+            var darkRows = 0
+            var totalRows = 0
+            var y = overlapYTop
+            while (y <= overlapYBottom) {
+                var rowHasDark = false
+                for (x in gapXStart..gapXEnd step 2) {
+                    val px = bitmap.getPixel(x, y)
+                    val lum = (android.graphics.Color.red(px) * 3 +
+                        android.graphics.Color.green(px) * 6 +
+                        android.graphics.Color.blue(px)) / 10
+                    if (lum < 110) {
+                        rowHasDark = true
+                        break
+                    }
+                }
+                if (rowHasDark) darkRows++
+                totalRows++
+                y += stepY
+            }
+            if (totalRows > 0 && darkRows.toFloat() / totalRows >= 0.35f) return true
+        }
+
+        val overlapXLeft = max(r1.left, r2.left).toInt().coerceIn(0, w - 1)
+        val overlapXRight = min(r1.right, r2.right).toInt().coerceIn(0, w - 1)
+        val gapYStart = min(r1.bottom, r2.bottom).toInt().coerceIn(0, h - 1)
+        val gapYEnd = max(r1.top, r2.top).toInt().coerceIn(0, h - 1)
+
+        if (overlapXRight - overlapXLeft >= 8 && gapYEnd - gapYStart in 2..120) {
+            val stepX = ((overlapXRight - overlapXLeft) / 10).coerceAtLeast(1)
+            var darkCols = 0
+            var totalCols = 0
+            var x = overlapXLeft
+            while (x <= overlapXRight) {
+                var colHasDark = false
+                for (y in gapYStart..gapYEnd step 2) {
+                    val px = bitmap.getPixel(x, y)
+                    val lum = (android.graphics.Color.red(px) * 3 +
+                        android.graphics.Color.green(px) * 6 +
+                        android.graphics.Color.blue(px)) / 10
+                    if (lum < 110) {
+                        colHasDark = true
+                        break
+                    }
+                }
+                if (colHasDark) darkCols++
+                totalCols++
+                x += stepX
+            }
+            if (totalCols > 0 && darkCols.toFloat() / totalCols >= 0.35f) return true
+        }
+
+        return false
     }
 
     private fun deduplicateTileBlocks(blocks: List<TranslatedPanelBlock>): List<TranslatedPanelBlock> {
@@ -407,19 +548,36 @@ object MangaPanelTranslator {
         }
     }
 
-    private fun mergeOverlappingBlocks(blocks: List<TranslatedPanelBlock>): List<TranslatedPanelBlock> {
+    private fun mergeOverlappingBlocks(
+        blocks: List<TranslatedPanelBlock>,
+        bitmap: Bitmap,
+    ): List<TranslatedPanelBlock> {
         var currentList = blocks.toMutableList()
         var mergedAny = true
         while (mergedAny) {
             mergedAny = false
             val nextList = mutableListOf<TranslatedPanelBlock>()
             for (current in currentList) {
+                val curRect = android.graphics.RectF(
+                    current.x,
+                    current.y,
+                    current.x + current.width,
+                    current.y + current.height,
+                )
                 val idx = nextList.indexOfLast { existing ->
                     if (abs(existing.angle - current.angle) >= 15f) return@indexOfLast false
-                    val directOverlap = existing.x < (current.x + current.width + 12f) &&
-                        (existing.x + existing.width + 12f) > current.x &&
-                        existing.y < (current.y + current.height + 12f) &&
-                        (existing.y + existing.height + 12f) > current.y
+                    val exRect = android.graphics.RectF(
+                        existing.x,
+                        existing.y,
+                        existing.x + existing.width,
+                        existing.y + existing.height,
+                    )
+                    if (hasDarkBorderBetween(bitmap, exRect, curRect)) return@indexOfLast false
+
+                    val directOverlap = existing.x < (current.x + current.width + 2f) &&
+                        (existing.x + existing.width + 2f) > current.x &&
+                        existing.y < (current.y + current.height + 2f) &&
+                        (existing.y + existing.height + 2f) > current.y
                     if (directOverlap) return@indexOfLast true
 
                     // Merge adjacent vertical Japanese/CJK columns inside the same speech bubble

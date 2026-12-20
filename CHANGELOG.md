@@ -6,10 +6,12 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.1.0] - 2026-12-20
 
-### 🌟 Overview of Release 1.1.0 (Builds 146 – 153)
-ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **Google Drive** video detection in Custom Web Sites (#97, Build 147), adds **In-Reader Manga Panel Translation** using on-device ML Kit OCR + ZenYomi's translation engines (#79, Build 148), improves full-panel manga/webtoon OCR detection with **Auto-detect (All Scripts)** and vertical image tiling (#79, Build 149), removes the experimental **Custom JSON Sources / Visual Source Builder** feature to keep the app clean and lightweight (#98, Build 150), adds an **Open in Browser** button to `CustomWebBrowserActivity` (#97, Build 151), optimizes B&W Japanese manga OCR with pre-OCR upscaling, contrast enhancement, furigana filtering, and right-to-left vertical column merging (Build 152), and adds **Auto-translate pages**, **Translate Chapter (Offline)**, and **Engine / Bubble Style** selectors to Manga Panel Translation (#79, Build 153).
+### 🌟 Overview of Release 1.1.0 (Builds 146 – 154)
+ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **Google Drive** video detection in Custom Web Sites (#97, Build 147), adds **In-Reader Manga Panel Translation** using on-device ML Kit OCR + ZenYomi's translation engines (#79, Build 148), improves full-panel manga/webtoon OCR detection with **Auto-detect (All Scripts)** and vertical image tiling (#79, Build 149), removes the experimental **Custom JSON Sources / Visual Source Builder** feature to keep the app clean and lightweight (#98, Build 150), adds an **Open in Browser** button to `CustomWebBrowserActivity` (#97, Build 151), optimizes B&W Japanese manga OCR with pre-OCR upscaling, contrast enhancement, furigana filtering, and right-to-left vertical column merging (Build 152), adds **Auto-translate pages**, **Translate Chapter (Offline)**, and **Engine / Bubble Style** selectors to Manga Panel Translation (#79, Build 153), and fixes joined/adjacent speech bubbles mixing together via double-bubble line clustering and bubble-outline border detection (#79, Build 154).
 
 ### 🎨 New Features & Changes
+- **Separate Joined / Adjacent Speech Bubbles in Manga Translation (Issue #79, Build 154)**:
+  - Split combined ML Kit `TextBlock`s into separate bubbles by line-cluster spacing and dark bubble-outline pixel detection (`hasDarkBorderBetween()`), tightened horizontal merge margin (`12px` → `2px`), and prevented adjacent bubbles from merging across outlines.
 - **Auto-Translate Pages, Offline Whole-Chapter Translation & Bubble Style Options (Issue #79, Build 153)**:
   - Added **Auto-translate pages** (`SubtitlePreferences.mangaAutoTranslate`) in the Manga Reader so uncached pages translate automatically as you read.
   - Added **Translate Chapter** (`MangaPanelTranslator.translateChapter`) with live progress (`done / total`) to load, OCR, translate, and cache an entire chapter locally for offline reading (plus **Clear All**).
@@ -39,6 +41,7 @@ ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **G
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 154** | `HEAD` | Separate joined/adjacent speech bubbles via line clustering and bubble-outline border detection (Issue #79) |
 | **Build 153** | `47b489d` | Add **Auto-translate pages**, **Translate Chapter (Offline)**, and **Engine / Bubble Style** selectors to Manga Panel Translation (Issue #79) |
 | **Build 152** | `089a960` | Optimize B&W Japanese manga OCR with upscaling, contrast boost, furigana filtering, and RTL vertical column grouping |
 | **Build 151** | `d124222` | Add **Open in Browser** button in `CustomWebBrowserActivity` for Google Account / external browser handoff (Issue #97) |
