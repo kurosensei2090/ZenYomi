@@ -35,7 +35,7 @@ ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **G
 
 | Build | Commit | Description |
 |---|---|---|
-| **Build 152** | `HEAD` | Optimize B&W Japanese manga OCR with upscaling, contrast boost, furigana filtering, and RTL vertical column grouping |
+| **Build 152** | `089a960` | Optimize B&W Japanese manga OCR with upscaling, contrast boost, furigana filtering, and RTL vertical column grouping |
 | **Build 151** | `d124222` | Add **Open in Browser** button in `CustomWebBrowserActivity` for Google Account / external browser handoff (Issue #97) |
 | **Build 150** | `0fb677e` | Remove experimental **Custom JSON Sources & Visual Source Builder** feature to keep the app clean and lightweight (Issue #98) |
 | **Build 149** | `4148cba` | Add **Auto-detect (All Scripts)** OCR and vertical tiling for tall Webtoon/manga pages in `MangaPanelTranslator` (Issue #79) |
