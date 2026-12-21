@@ -417,10 +417,12 @@ object MangaPanelTranslator {
                             if (visited[j]) continue
                             val cand = lineRects[j].second
                             val horizOverlap = min(cur.right, cand.right) - max(cur.left, cand.left)
-                            val vertGap = max(0f, max(cur.top, cand.top) - min(cur.bottom, cand.bottom))
-                            val sameColumn = horizOverlap > -medianH * 0.45f && vertGap <= medianH * 1.6f
-                            val borderBlocked = !isInverted && hasDarkBorderBetween(sourceBitmap, cur, cand)
-                            if (sameColumn && !borderBlocked) {
+                            val horizGap = max(0f, -horizOverlap)
+                            val sideBySideSeparated = horizOverlap <= 0f && (
+                                horizGap > medianH * 1.5f ||
+                                    (!isInverted && hasDarkBorderBetween(sourceBitmap, cur, cand))
+                                )
+                            if (!sideBySideSeparated) {
                                 visited[j] = true
                                 clusterIndices.add(j)
                             }
@@ -498,15 +500,17 @@ object MangaPanelTranslator {
     ): Boolean {
         val w = bitmap.width
         val h = bitmap.height
-        if (w <= 2 || h <= 2) return false
+        if (w <= 4 || h <= 4) return false
 
         val overlapYTop = max(r1.top, r2.top).toInt().coerceIn(0, h - 1)
         val overlapYBottom = min(r1.bottom, r2.bottom).toInt().coerceIn(0, h - 1)
-        val gapXStart = min(r1.right, r2.right).toInt().coerceIn(0, w - 1)
-        val gapXEnd = max(r1.left, r2.left).toInt().coerceIn(0, w - 1)
+        val rawGapStart = min(r1.right, r2.right).toInt().coerceIn(0, w - 1)
+        val rawGapEnd = max(r1.left, r2.left).toInt().coerceIn(0, w - 1)
+        val gapXStart = (rawGapStart + 2).coerceAtMost(rawGapEnd)
+        val gapXEnd = (rawGapEnd - 2).coerceAtLeast(gapXStart)
 
-        if (overlapYBottom - overlapYTop >= 8 && gapXEnd - gapXStart in 2..120) {
-            val stepY = ((overlapYBottom - overlapYTop) / 10).coerceAtLeast(1)
+        if (overlapYBottom - overlapYTop >= 12 && (rawGapEnd - rawGapStart) in 4..120 && gapXEnd >= gapXStart) {
+            val stepY = ((overlapYBottom - overlapYTop) / 12).coerceAtLeast(1)
             var darkRows = 0
             var totalRows = 0
             var y = overlapYTop
@@ -526,36 +530,7 @@ object MangaPanelTranslator {
                 totalRows++
                 y += stepY
             }
-            if (totalRows > 0 && darkRows.toFloat() / totalRows >= 0.35f) return true
-        }
-
-        val overlapXLeft = max(r1.left, r2.left).toInt().coerceIn(0, w - 1)
-        val overlapXRight = min(r1.right, r2.right).toInt().coerceIn(0, w - 1)
-        val gapYStart = min(r1.bottom, r2.bottom).toInt().coerceIn(0, h - 1)
-        val gapYEnd = max(r1.top, r2.top).toInt().coerceIn(0, h - 1)
-
-        if (overlapXRight - overlapXLeft >= 8 && gapYEnd - gapYStart in 2..120) {
-            val stepX = ((overlapXRight - overlapXLeft) / 10).coerceAtLeast(1)
-            var darkCols = 0
-            var totalCols = 0
-            var x = overlapXLeft
-            while (x <= overlapXRight) {
-                var colHasDark = false
-                for (y in gapYStart..gapYEnd step 2) {
-                    val px = bitmap.getPixel(x, y)
-                    val lum = (android.graphics.Color.red(px) * 3 +
-                        android.graphics.Color.green(px) * 6 +
-                        android.graphics.Color.blue(px)) / 10
-                    if (lum < 110) {
-                        colHasDark = true
-                        break
-                    }
-                }
-                if (colHasDark) darkCols++
-                totalCols++
-                x += stepX
-            }
-            if (totalCols > 0 && darkCols.toFloat() / totalCols >= 0.35f) return true
+            if (totalRows > 0 && darkRows.toFloat() / totalRows >= 0.6f) return true
         }
 
         return false

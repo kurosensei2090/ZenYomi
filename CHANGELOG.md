@@ -6,10 +6,12 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.1.0] - 2026-12-20
 
-### 🌟 Overview of Release 1.1.0 (Builds 146 – 155)
-ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **Google Drive** video detection in Custom Web Sites (#97, Build 147), adds **In-Reader Manga Panel Translation** using on-device ML Kit OCR + ZenYomi's translation engines (#79, Build 148), improves full-panel manga/webtoon OCR detection with **Auto-detect (All Scripts)** and vertical image tiling (#79, Build 149), removes the experimental **Custom JSON Sources / Visual Source Builder** feature to keep the app clean and lightweight (#98, Build 150), adds an **Open in Browser** button to `CustomWebBrowserActivity` (#97, Build 151), optimizes B&W Japanese manga OCR with pre-OCR upscaling, contrast enhancement, furigana filtering, and right-to-left vertical column merging (Build 152), adds **Auto-translate pages**, **Translate Chapter (Offline)**, and **Engine / Bubble Style** selectors to Manga Panel Translation (#79, Build 153), fixes joined/adjacent speech bubbles mixing together via double-bubble line clustering and bubble-outline border detection (#79, Build 154), and adds a color-inverted OCR pass to detect white-on-black/dark speech bubbles (#99, Build 155).
+### 🌟 Overview of Release 1.1.0 (Builds 146 – 156)
+ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **Google Drive** video detection in Custom Web Sites (#97, Build 147), adds **In-Reader Manga Panel Translation** using on-device ML Kit OCR + ZenYomi's translation engines (#79, Build 148), improves full-panel manga/webtoon OCR detection with **Auto-detect (All Scripts)** and vertical image tiling (#79, Build 149), removes the experimental **Custom JSON Sources / Visual Source Builder** feature to keep the app clean and lightweight (#98, Build 150), adds an **Open in Browser** button to `CustomWebBrowserActivity` (#97, Build 151), optimizes B&W Japanese manga OCR with pre-OCR upscaling, contrast enhancement, furigana filtering, and right-to-left vertical column merging (Build 152), adds **Auto-translate pages**, **Translate Chapter (Offline)**, and **Engine / Bubble Style** selectors to Manga Panel Translation (#79, Build 153), fixes joined/adjacent speech bubbles mixing together via double-bubble line clustering and bubble-outline border detection (#79, Build 154), adds a color-inverted OCR pass to detect white-on-black/dark speech bubbles (#99, Build 155), and fixes intra-bubble sentence fragmentation so stacked lines inside the same bubble stay connected (#99, Build 156).
 
 ### 🎨 New Features & Changes
+- **Keep Same-Bubble Sentences Connected (Issue #99, Build 156)**:
+  - Removed vertical border/gap splitting inside `extractBlocksFromVisionText()` and `hasDarkBorderBetween()` so stacked lines within a single speech bubble always translate as one complete sentence, while only splitting side-by-side double bubbles separated by a continuous vertical outline or wide horizontal gap.
 - **Color-Inverted OCR Pass for Dark / Black Speech Bubbles (Issue #99, Build 155)**:
   - Added a second color-inverted (`255 - RGB`) OCR pass (`runTileBothPasses()`) in `MangaPanelTranslator` and merged newly discovered non-overlapping blocks so white text inside black/dark narration boxes and speech bubbles is detected and translated accurately.
 - **Separate Joined / Adjacent Speech Bubbles in Manga Translation (Issue #79, Build 154)**:
@@ -43,6 +45,7 @@ ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **G
 
 | Build | Commit | Description |
 |---|---|---|
+| **Build 156** | `HEAD` | Keep stacked lines inside the same speech bubble connected while still splitting side-by-side double bubbles (Issue #99) |
 | **Build 155** | `e970528` | Add color-inverted OCR pass in `MangaPanelTranslator` to detect white-on-black/dark speech bubbles (Issue #99) |
 | **Build 154** | `c6d1644` | Separate joined/adjacent speech bubbles via line clustering and bubble-outline border detection (Issue #79) |
 | **Build 153** | `47b489d` | Add **Auto-translate pages**, **Translate Chapter (Offline)**, and **Engine / Bubble Style** selectors to Manga Panel Translation (Issue #79) |
