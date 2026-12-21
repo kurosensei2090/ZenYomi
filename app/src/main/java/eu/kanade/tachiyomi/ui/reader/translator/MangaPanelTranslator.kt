@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
@@ -143,22 +145,9 @@ object MangaPanelTranslator {
             currentCoroutineContext().ensureActive()
             val key = pageKey(page)
             if (getCachedForPage(context, key) == null) {
-                if (page.stream == null) {
-                    val loader = page.chapter.pageLoader
-                    if (loader != null) {
-                        runCatching {
-                            loader.loadPage(page)
-                            withTimeoutOrNull(15_000L) {
-                                page.statusFlow.first { it == Page.State.READY || it == Page.State.ERROR }
-                            }
-                        }
-                    }
-                }
-                if (page.stream != null) {
-                    runCatching {
-                        translatePage(context, page, script, targetLang, client)
-                        translatedCount++
-                    }
+                runCatching {
+                    translatePage(context, page, script, targetLang, client)
+                    translatedCount++
                 }
             } else {
                 translatedCount++
@@ -169,6 +158,39 @@ object MangaPanelTranslator {
         translatedCount
     }
 
+    private fun readPageBytesOrNull(page: ReaderPage): ByteArray? {
+        val streamFn = page.stream ?: return null
+        return runCatching {
+            streamFn().use { it.readBytes() }
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    private suspend fun loadPageBytes(page: ReaderPage): ByteArray = coroutineScope {
+        readPageBytesOrNull(page)?.let { return@coroutineScope it }
+
+        val loader = page.chapter.pageLoader
+        if (loader != null) {
+            // HttpPageLoader.loadPage() suspends until cancelled and re-queues pages
+            // whose cached file in chapter_disk_cache was evicted.
+            val loadJob = launch {
+                runCatching { loader.loadPage(page) }
+            }
+            try {
+                withTimeoutOrNull(15_000L) {
+                    page.statusFlow.first { status ->
+                        status == Page.State.ERROR ||
+                            (status == Page.State.READY && readPageBytesOrNull(page) != null)
+                    }
+                }
+            } finally {
+                loadJob.cancel()
+            }
+        }
+
+        readPageBytesOrNull(page)
+            ?: throw IllegalStateException("Page image is not available yet; please reload the page and try again")
+    }
+
     suspend fun translatePage(
         context: Context,
         page: ReaderPage,
@@ -177,9 +199,7 @@ object MangaPanelTranslator {
         client: OkHttpClient,
     ): PageTranslationResult = withContext(Dispatchers.IO) {
         val key = pageKey(page)
-        val streamFn = page.stream ?: throw IllegalStateException("Page image is not loaded yet")
-        val bytes = streamFn().use { it.readBytes() }
-        if (bytes.isEmpty()) throw IllegalStateException("Empty page image")
+        val bytes = loadPageBytes(page)
 
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?: throw IllegalStateException("Unable to decode page image")
