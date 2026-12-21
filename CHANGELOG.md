@@ -45,7 +45,7 @@ ZenYomi v1.1.0 improves **Google Sign-In** WebView compatibility plus direct **G
 
 | Build | Commit | Description |
 |---|---|---|
-| **Build 156** | `HEAD` | Keep stacked lines inside the same speech bubble connected while still splitting side-by-side double bubbles (Issue #99) |
+| **Build 156** | `72add23` | Keep stacked lines inside the same speech bubble connected while still splitting side-by-side double bubbles (Issue #99) |
 | **Build 155** | `e970528` | Add color-inverted OCR pass in `MangaPanelTranslator` to detect white-on-black/dark speech bubbles (Issue #99) |
 | **Build 154** | `c6d1644` | Separate joined/adjacent speech bubbles via line clustering and bubble-outline border detection (Issue #79) |
 | **Build 153** | `47b489d` | Add **Auto-translate pages**, **Translate Chapter (Offline)**, and **Engine / Bubble Style** selectors to Manga Panel Translation (Issue #79) |
