@@ -553,6 +553,37 @@ object MangaPanelTranslator {
             if (totalRows > 0 && darkRows.toFloat() / totalRows >= 0.6f) return true
         }
 
+        val overlapXLeft = max(r1.left, r2.left).toInt().coerceIn(0, w - 1)
+        val overlapXRight = min(r1.right, r2.right).toInt().coerceIn(0, w - 1)
+        val rawGapYStart = min(r1.bottom, r2.bottom).toInt().coerceIn(0, h - 1)
+        val rawGapYEnd = max(r1.top, r2.top).toInt().coerceIn(0, h - 1)
+        val gapYStart = (rawGapYStart + 2).coerceAtMost(rawGapYEnd)
+        val gapYEnd = (rawGapYEnd - 2).coerceAtLeast(gapYStart)
+
+        if (overlapXRight - overlapXLeft >= 12 && (rawGapYEnd - rawGapYStart) in 4..90 && gapYEnd >= gapYStart) {
+            val stepX = ((overlapXRight - overlapXLeft) / 12).coerceAtLeast(1)
+            var darkCols = 0
+            var totalCols = 0
+            var x = overlapXLeft
+            while (x <= overlapXRight) {
+                var colHasDark = false
+                for (y in gapYStart..gapYEnd step 2) {
+                    val px = bitmap.getPixel(x, y)
+                    val lum = (android.graphics.Color.red(px) * 3 +
+                        android.graphics.Color.green(px) * 6 +
+                        android.graphics.Color.blue(px)) / 10
+                    if (lum < 110) {
+                        colHasDark = true
+                        break
+                    }
+                }
+                if (colHasDark) darkCols++
+                totalCols++
+                x += stepX
+            }
+            if (totalCols > 0 && darkCols.toFloat() / totalCols >= 0.6f) return true
+        }
+
         return false
     }
 
@@ -617,6 +648,19 @@ object MangaPanelTranslator {
                         (existing.y + existing.height + 2f) > current.y
                     if (directOverlap) return@indexOfLast true
 
+                    // Merge vertically stacked horizontal lines inside the same speech bubble
+                    val overlapX = min(existing.x + existing.width, current.x + current.width) - max(existing.x, current.x)
+                    val minW = min(existing.width, current.width).coerceAtLeast(1f)
+                    val exCenterX = existing.x + existing.width / 2f
+                    val curCenterX = current.x + current.width / 2f
+                    val centersAligned = (exCenterX in current.x..(current.x + current.width)) ||
+                        (curCenterX in existing.x..(existing.x + existing.width))
+                    val gapY = max(0f, max(existing.y, current.y) - min(existing.y + existing.height, current.y + current.height))
+                    val maxLineGapY = max(min(existing.height, current.height) * 1.5f, 36f).coerceAtMost(70f)
+                    if ((overlapX / minW >= 0.30f || centersAligned) && gapY <= maxLineGapY) {
+                        return@indexOfLast true
+                    }
+
                     // Merge adjacent vertical Japanese/CJK columns inside the same speech bubble
                     val bothVerticalOrCjk = (existing.height > existing.width * 1.15f && current.height > current.width * 1.15f) ||
                         (containsCjk(existing.originalText) && containsCjk(current.originalText))
@@ -635,14 +679,19 @@ object MangaPanelTranslator {
                     val maxX = max(r1.x + r1.width, current.x + current.width)
                     val maxY = max(r1.y + r1.height, current.y + current.height)
                     val isRtlCjk = containsCjk(r1.originalText) || containsCjk(current.originalText)
-                    val joinedText = if (isRtlCjk) {
+                    val overlapY = min(r1.y + r1.height, current.y + current.height) - max(r1.y, current.y)
+                    val joinedText = if (isRtlCjk && overlapY > 0f) {
                         if (r1.x >= current.x) {
                             "${r1.originalText} ${current.originalText}"
                         } else {
                             "${current.originalText} ${r1.originalText}"
                         }
                     } else {
-                        "${r1.originalText} ${current.originalText}"
+                        if (r1.y <= current.y) {
+                            "${r1.originalText} ${current.originalText}"
+                        } else {
+                            "${current.originalText} ${r1.originalText}"
+                        }
                     }.trim()
                     nextList[idx] = r1.copy(
                         x = minX,
