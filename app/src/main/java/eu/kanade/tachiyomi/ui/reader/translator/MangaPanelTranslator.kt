@@ -18,9 +18,14 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +68,13 @@ data class PageTranslationResult(
     val blocks: List<TranslatedPanelBlock>,
 )
 
+data class ChapterTranslationState(
+    val done: Int,
+    val total: Int,
+    val translatedCount: Int,
+    val isPaused: Boolean,
+)
+
 object MangaPanelTranslator {
 
     private val _translationsState = MutableStateFlow<Map<String, PageTranslationResult>>(emptyMap())
@@ -76,6 +88,17 @@ object MangaPanelTranslator {
 
     private val _translatingPages = MutableStateFlow<Set<String>>(emptySet())
     val translatingPages: StateFlow<Set<String>> = _translatingPages.asStateFlow()
+
+    private val _chapterTranslationState = MutableStateFlow<ChapterTranslationState?>(null)
+    val chapterTranslationState: StateFlow<ChapterTranslationState?> = _chapterTranslationState.asStateFlow()
+
+    private val _chapterBannerMessage = MutableStateFlow<String?>(null)
+    val chapterBannerMessage: StateFlow<String?> = _chapterBannerMessage.asStateFlow()
+
+    private val chapterScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var chapterJob: Job? = null
+    @Volatile
+    private var chapterPaused = false
 
     fun setOverlayVisible(visible: Boolean) {
         _overlayVisible.value = visible
@@ -130,6 +153,88 @@ object MangaPanelTranslator {
         val keys = pages.map { pageKey(it) }
         _translationsState.update { it - keys.toSet() }
         keys.forEach { cacheFile(context, it).delete() }
+    }
+
+    fun startChapterTranslation(
+        context: Context,
+        pages: List<ReaderPage>,
+        startIndex: Int,
+        script: OcrScript,
+        targetLang: String,
+        client: OkHttpClient,
+    ) {
+        if (pages.isEmpty()) return
+        chapterJob?.cancel()
+        chapterPaused = false
+        _chapterBannerMessage.value = null
+
+        val safeStart = startIndex.coerceIn(0, pages.lastIndex)
+        val orderedPages = pages.drop(safeStart) + pages.take(safeStart)
+        val total = orderedPages.size
+
+        chapterJob = chapterScope.launch {
+            var done = 0
+            var translatedCount = 0
+            _chapterTranslationState.value = ChapterTranslationState(0, total, 0, isPaused = false)
+            try {
+                for (page in orderedPages) {
+                    while (chapterPaused) {
+                        currentCoroutineContext().ensureActive()
+                        delay(200L)
+                    }
+                    currentCoroutineContext().ensureActive()
+                    val key = pageKey(page)
+                    if (getCachedForPage(context, key) == null) {
+                        try {
+                            translatePage(context, page, script, targetLang, client)
+                            translatedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Continue translating remaining pages if one page fails
+                        }
+                    } else {
+                        translatedCount++
+                    }
+                    done++
+                    _chapterTranslationState.value = ChapterTranslationState(
+                        done = done,
+                        total = total,
+                        translatedCount = translatedCount,
+                        isPaused = chapterPaused,
+                    )
+                }
+                _chapterBannerMessage.value = "Chapter translated ($translatedCount/$total)"
+            } catch (e: CancellationException) {
+                _chapterBannerMessage.value = "Chapter translation cancelled"
+                throw e
+            } finally {
+                chapterPaused = false
+                _chapterTranslationState.value = null
+            }
+        }
+    }
+
+    fun pauseChapterTranslation() {
+        val current = _chapterTranslationState.value ?: return
+        chapterPaused = true
+        _chapterTranslationState.value = current.copy(isPaused = true)
+    }
+
+    fun resumeChapterTranslation() {
+        val current = _chapterTranslationState.value ?: return
+        chapterPaused = false
+        _chapterTranslationState.value = current.copy(isPaused = false)
+    }
+
+    fun cancelChapterTranslation() {
+        chapterPaused = false
+        chapterJob?.cancel()
+        chapterJob = null
+    }
+
+    fun clearChapterBannerMessage() {
+        _chapterBannerMessage.value = null
     }
 
     suspend fun translateChapter(

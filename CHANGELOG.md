@@ -4,6 +4,19 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ---
 
+## [v1.1.1] - 2026-12-22
+
+### 🌟 Overview of Release 1.1.1 (Build 161)
+ZenYomi v1.1.1 upgrades **In-Reader Manga Panel Translation** with non-blocking background chapter translation so users can keep reading while an entire chapter translates, complete with **Pause / Resume**, **Cancel**, and **current-page-first** priority queuing (#99, Build 161).
+
+### 🎨 New Features & Changes
+- **Non-Blocking Background Chapter Translation with Pause / Resume / Cancel (Issue #99, Build 161)**:
+  - Added `startChapterTranslation()`, `pauseChapterTranslation()`, `resumeChapterTranslation()`, and `cancelChapterTranslation()` in `MangaPanelTranslator` with `chapterTranslationState` (`StateFlow<ChapterTranslationState?>`) and `chapterBannerMessage`.
+  - Tapping **Translate Chapter** now closes the modal dialog immediately so you can continue reading uninterrupted, and prioritizes translating from your **current page forward** first.
+  - Added a floating non-blocking progress pill at the top-center of `ReaderActivity` with live `done / total` progress, **Pause / Resume**, and **Cancel** controls (also accessible inside the **Manga Panel Translator** dialog).
+
+---
+
 ## [v1.1.0] - 2026-12-20
 
 ### 🌟 Overview of Release 1.1.0 (Builds 146 – 160)

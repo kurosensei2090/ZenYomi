@@ -43,10 +43,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -433,7 +437,8 @@ class ReaderActivity : BaseActivity() {
             val currentProvider by subtitlePrefs.subtitleTranslationProvider().collectAsState()
             var showTranslatePageDialog by remember { mutableStateOf(false) }
             var isTranslatingPage by remember { mutableStateOf(false) }
-            var chapterTranslateProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+            val chapterState by MangaPanelTranslator.chapterTranslationState.collectAsState()
+            val chapterBanner by MangaPanelTranslator.chapterBannerMessage.collectAsState()
             var selectedOcrScript by remember(savedOcrScriptName) {
                 mutableStateOf(
                     OcrScript.entries.firstOrNull { it.name == savedOcrScriptName } ?: OcrScript.AUTO,
@@ -470,6 +475,13 @@ class ReaderActivity : BaseActivity() {
 
             LaunchedEffect(savedOverlayTheme) {
                 MangaPanelTranslator.setOverlayTheme(savedOverlayTheme)
+            }
+
+            LaunchedEffect(chapterBanner) {
+                if (chapterBanner != null) {
+                    delay(2200L)
+                    MangaPanelTranslator.clearChapterBannerMessage()
+                }
             }
 
             LaunchedEffect(
@@ -510,7 +522,7 @@ class ReaderActivity : BaseActivity() {
                 colorBlendMode = colorOverlayBlendMode,
             )
 
-            if (translatorEnabled && (isCurrentPageTranslating || completedBannerText != null)) {
+            if (translatorEnabled && (chapterState != null || chapterBanner != null || isCurrentPageTranslating || completedBannerText != null)) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -519,43 +531,105 @@ class ReaderActivity : BaseActivity() {
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     AnimatedVisibility(
-                        visible = isCurrentPageTranslating || completedBannerText != null,
+                        visible = chapterState != null || chapterBanner != null || isCurrentPageTranslating || completedBannerText != null,
                         enter = fadeIn(),
                         exit = fadeOut(),
                     ) {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
                             tonalElevation = 4.dp,
                             shadowElevation = 4.dp,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (isCurrentPageTranslating) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(14.dp),
-                                        strokeWidth = 2.dp,
+                            val cs = chapterState
+                            if (cs != null) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        if (!cs.isPaused) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(14.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        }
+                                        Text(
+                                            text = if (cs.isPaused) {
+                                                "Paused: ${cs.done} / ${cs.total}"
+                                            } else {
+                                                "Translating chapter: ${cs.done} / ${cs.total}"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                if (cs.isPaused) {
+                                                    MangaPanelTranslator.resumeChapterTranslation()
+                                                } else {
+                                                    MangaPanelTranslator.pauseChapterTranslation()
+                                                }
+                                            },
+                                            modifier = Modifier.size(26.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (cs.isPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                                                contentDescription = if (cs.isPaused) "Resume" else "Pause",
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { MangaPanelTranslator.cancelChapterTranslation() },
+                                            modifier = Modifier.size(26.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = "Cancel",
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { if (cs.total > 0) cs.done.toFloat() / cs.total.toFloat() else 0f },
+                                        modifier = Modifier.width(210.dp),
                                     )
-                                    Text(
-                                        text = "Translating page…",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                } else if (completedBannerText != null) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Text(
-                                        text = completedBannerText!!,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (isCurrentPageTranslating) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Text(
+                                            text = "Translating page…",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    } else {
+                                        val msg = chapterBanner ?: completedBannerText
+                                        if (msg != null) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Text(
+                                                text = msg,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -610,10 +684,11 @@ class ReaderActivity : BaseActivity() {
 
             if (showTranslatePageDialog) {
                 val chapterPages = state.viewerChapters?.currChapter?.pages.orEmpty()
-                val currentReaderPage = chapterPages.getOrNull((state.currentPage - 1).coerceAtLeast(0))
+                val currentPageIdx = (state.currentPage - 1).coerceAtLeast(0)
+                val currentReaderPage = chapterPages.getOrNull(currentPageIdx)
                 val currentPageKey = currentReaderPage?.let { MangaPanelTranslator.pageKey(it) }
                 val hasCachedPage = currentPageKey != null && translationsMap.containsKey(currentPageKey)
-                val isBusy = isTranslatingPage || chapterTranslateProgress != null
+                val isBusy = isTranslatingPage
 
                 AlertDialog(
                     onDismissRequest = { if (!isBusy) showTranslatePageDialog = false },
@@ -623,14 +698,45 @@ class ReaderActivity : BaseActivity() {
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.verticalScroll(rememberScrollState()),
                         ) {
-                            if (chapterTranslateProgress != null) {
-                                val (done, total) = chapterTranslateProgress!!
-                                Text("Translating chapter for offline reading: $done / $total")
+                            val activeChapter = chapterState
+                            if (activeChapter != null) {
+                                Text(
+                                    if (activeChapter.isPaused) {
+                                        "Chapter translation paused: ${activeChapter.done} / ${activeChapter.total}"
+                                    } else {
+                                        "Translating chapter in background: ${activeChapter.done} / ${activeChapter.total}"
+                                    },
+                                )
                                 LinearProgressIndicator(
-                                    progress = { if (total > 0) done.toFloat() / total.toFloat() else 0f },
+                                    progress = {
+                                        if (activeChapter.total > 0) {
+                                            activeChapter.done.toFloat() / activeChapter.total.toFloat()
+                                        } else {
+                                            0f
+                                        }
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                            } else if (isTranslatingPage) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(
+                                        onClick = {
+                                            if (activeChapter.isPaused) {
+                                                MangaPanelTranslator.resumeChapterTranslation()
+                                            } else {
+                                                MangaPanelTranslator.pauseChapterTranslation()
+                                            }
+                                        },
+                                    ) {
+                                        Text(if (activeChapter.isPaused) "Resume" else "Pause")
+                                    }
+                                    TextButton(
+                                        onClick = { MangaPanelTranslator.cancelChapterTranslation() },
+                                    ) {
+                                        Text("Cancel")
+                                    }
+                                }
+                            }
+                            if (isTranslatingPage) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -745,33 +851,21 @@ class ReaderActivity : BaseActivity() {
                     },
                     confirmButton = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (chapterPages.isNotEmpty() && !isBusy) {
+                            if (chapterPages.isNotEmpty() && !isBusy && chapterState == null) {
                                 TextButton(
                                     onClick = {
                                         subtitlePrefs.subtitleTranslationTargetLang().set(selectedTargetLang)
                                         subtitlePrefs.mangaOcrScript().set(selectedOcrScript.name)
-                                        chapterTranslateProgress = 0 to chapterPages.size
-                                        lifecycleScope.launch {
-                                            try {
-                                                val client = Injekt.get<NetworkHelper>().client
-                                                val count = MangaPanelTranslator.translateChapter(
-                                                    context = this@ReaderActivity,
-                                                    pages = chapterPages,
-                                                    script = selectedOcrScript,
-                                                    targetLang = selectedTargetLang,
-                                                    client = client,
-                                                    onProgress = { done, total ->
-                                                        chapterTranslateProgress = done to total
-                                                    },
-                                                )
-                                                toast("Translated $count page(s) for offline reading")
-                                                showTranslatePageDialog = false
-                                            } catch (e: Exception) {
-                                                toast("Chapter translation failed: ${e.message}")
-                                            } finally {
-                                                chapterTranslateProgress = null
-                                            }
-                                        }
+                                        val client = Injekt.get<NetworkHelper>().client
+                                        MangaPanelTranslator.startChapterTranslation(
+                                            context = this@ReaderActivity,
+                                            pages = chapterPages,
+                                            startIndex = currentPageIdx,
+                                            script = selectedOcrScript,
+                                            targetLang = selectedTargetLang,
+                                            client = client,
+                                        )
+                                        showTranslatePageDialog = false
                                     },
                                 ) {
                                     Text("Translate Chapter")
