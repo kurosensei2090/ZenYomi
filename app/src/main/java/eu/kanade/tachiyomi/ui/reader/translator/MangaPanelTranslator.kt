@@ -74,6 +74,9 @@ object MangaPanelTranslator {
     private val _overlayTheme = MutableStateFlow("light")
     val overlayTheme: StateFlow<String> = _overlayTheme.asStateFlow()
 
+    private val _translatingPages = MutableStateFlow<Set<String>>(emptySet())
+    val translatingPages: StateFlow<Set<String>> = _translatingPages.asStateFlow()
+
     fun setOverlayVisible(visible: Boolean) {
         _overlayVisible.value = visible
     }
@@ -199,38 +202,43 @@ object MangaPanelTranslator {
         client: OkHttpClient,
     ): PageTranslationResult = withContext(Dispatchers.IO) {
         val key = pageKey(page)
-        val bytes = loadPageBytes(page)
+        _translatingPages.update { it + key }
+        try {
+            val bytes = loadPageBytes(page)
 
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            ?: throw IllegalStateException("Unable to decode page image")
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                ?: throw IllegalStateException("Unable to decode page image")
 
-        val imgW = bitmap.width
-        val imgH = bitmap.height
+            val imgW = bitmap.width
+            val imgH = bitmap.height
 
-        val merged = try {
-            val rawBlocks = runOcrOnBitmapTiled(bitmap, script)
-            if (rawBlocks.isEmpty()) {
-                throw IllegalStateException("No text detected on this page")
+            val merged = try {
+                val rawBlocks = runOcrOnBitmapTiled(bitmap, script)
+                if (rawBlocks.isEmpty()) {
+                    throw IllegalStateException("No text detected on this page")
+                }
+                mergeOverlappingBlocks(rawBlocks, bitmap)
+            } finally {
+                bitmap.recycle()
             }
-            mergeOverlappingBlocks(rawBlocks, bitmap)
+            val translatedTexts = SubtitleTranslator.translateLinesBatch(
+                client = client,
+                texts = merged.map { it.originalText },
+                targetLang = targetLang,
+            )
+
+            val finalBlocks = merged.mapIndexed { idx, block ->
+                block.copy(translatedText = translatedTexts.getOrElse(idx) { block.originalText })
+            }
+
+            val result = PageTranslationResult(imgW, imgH, finalBlocks)
+            saveCache(context, key, result)
+            _translationsState.update { it + (key to result) }
+            _overlayVisible.value = true
+            result
         } finally {
-            bitmap.recycle()
+            _translatingPages.update { it - key }
         }
-        val translatedTexts = SubtitleTranslator.translateLinesBatch(
-            client = client,
-            texts = merged.map { it.originalText },
-            targetLang = targetLang,
-        )
-
-        val finalBlocks = merged.mapIndexed { idx, block ->
-            block.copy(translatedText = translatedTexts.getOrElse(idx) { block.originalText })
-        }
-
-        val result = PageTranslationResult(imgW, imgH, finalBlocks)
-        saveCache(context, key, result)
-        _translationsState.update { it + (key to result) }
-        _overlayVisible.value = true
-        result
     }
 
     private fun createRecognizer(script: OcrScript): com.google.mlkit.vision.text.TextRecognizer {

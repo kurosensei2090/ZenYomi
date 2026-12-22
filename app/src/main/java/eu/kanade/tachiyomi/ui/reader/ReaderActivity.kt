@@ -20,25 +20,37 @@ import android.view.View.LAYER_TYPE_HARDWARE
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
@@ -431,6 +444,29 @@ class ReaderActivity : BaseActivity() {
             }
             val overlayVisible by MangaPanelTranslator.overlayVisible.collectAsState()
             val translationsMap by MangaPanelTranslator.translationsState.collectAsState()
+            val translatingPages by MangaPanelTranslator.translatingPages.collectAsState()
+            val activeReaderPage = state.viewerChapters?.currChapter?.pages
+                ?.getOrNull((state.currentPage - 1).coerceAtLeast(0))
+            val activePageKey = activeReaderPage?.let { MangaPanelTranslator.pageKey(it) }
+            val isCurrentPageTranslating = activePageKey != null && activePageKey in translatingPages
+            var wasTranslatingCurrentPage by remember(activePageKey) { mutableStateOf(false) }
+            var completedBannerText by remember(activePageKey) { mutableStateOf<String?>(null) }
+
+            LaunchedEffect(isCurrentPageTranslating, activePageKey) {
+                if (isCurrentPageTranslating) {
+                    wasTranslatingCurrentPage = true
+                    completedBannerText = null
+                } else if (wasTranslatingCurrentPage) {
+                    wasTranslatingCurrentPage = false
+                    completedBannerText = if (activePageKey != null && translationsMap[activePageKey] != null) {
+                        "Translated"
+                    } else {
+                        "No text detected"
+                    }
+                    delay(1400L)
+                    completedBannerText = null
+                }
+            }
 
             LaunchedEffect(savedOverlayTheme) {
                 MangaPanelTranslator.setOverlayTheme(savedOverlayTheme)
@@ -473,6 +509,59 @@ class ReaderActivity : BaseActivity() {
                 color = colorOverlay.takeIf { colorOverlayEnabled },
                 colorBlendMode = colorOverlayBlendMode,
             )
+
+            if (translatorEnabled && (isCurrentPageTranslating || completedBannerText != null)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .padding(top = 12.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    AnimatedVisibility(
+                        visible = isCurrentPageTranslating || completedBannerText != null,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                            tonalElevation = 4.dp,
+                            shadowElevation = 4.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (isCurrentPageTranslating) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Text(
+                                        text = "Translating page…",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                } else if (completedBannerText != null) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        text = completedBannerText!!,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             ReaderAppBars(
                 visible = state.menuVisible,
