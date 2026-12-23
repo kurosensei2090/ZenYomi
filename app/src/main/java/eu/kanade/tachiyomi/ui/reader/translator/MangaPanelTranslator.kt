@@ -117,7 +117,7 @@ object MangaPanelTranslator {
 
     fun pageKey(page: ReaderPage): String {
         val chId = page.chapter.chapter.id ?: 0L
-        return "${chId}_${page.index}_${page.imageUrl.orEmpty().hashCode()}"
+        return "${chId}_${page.index}"
     }
 
     fun getCachedForPage(context: Context, key: String): PageTranslationResult? {
@@ -169,6 +169,7 @@ object MangaPanelTranslator {
         script: OcrScript,
         targetLang: String,
         client: OkHttpClient,
+        onFinished: (() -> Unit)? = null,
     ) {
         if (pages.isEmpty()) return
         chapterJob?.cancel()
@@ -218,6 +219,7 @@ object MangaPanelTranslator {
             } finally {
                 chapterPaused = false
                 _chapterTranslationState.value = null
+                runCatching { onFinished?.invoke() }
             }
         }
     }

@@ -23,6 +23,7 @@ import eu.kanade.domain.entries.manga.model.toSManga
 import eu.kanade.domain.items.chapter.interactor.GetAvailableScanlators
 import eu.kanade.domain.items.chapter.interactor.SetReadStatus
 import eu.kanade.domain.items.chapter.interactor.SyncChaptersWithSource
+import eu.kanade.domain.items.chapter.model.toDbChapter
 import eu.kanade.domain.track.manga.interactor.AddMangaTracks
 import eu.kanade.domain.track.manga.interactor.RefreshMangaTracks
 import eu.kanade.domain.track.manga.interactor.TrackChapter
@@ -33,12 +34,19 @@ import eu.kanade.presentation.entries.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
+import eu.kanade.tachiyomi.data.download.manga.MangaDownloadProvider
 import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
 import eu.kanade.tachiyomi.data.track.EnhancedMangaTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.network.HttpException
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.MangaSource
+import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
+import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.translator.MangaPanelTranslator
+import eu.kanade.tachiyomi.ui.reader.translator.OcrScript
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
 import eu.kanade.tachiyomi.util.system.toast
@@ -745,6 +753,57 @@ class MangaScreenModel(
             }
             ChapterDownloadAction.DELETE -> {
                 deleteChapters(items.map { it.chapter })
+            }
+            ChapterDownloadAction.TRANSLATE -> {
+                val chapter = items.firstOrNull { it.downloadState == MangaDownload.State.DOWNLOADED }?.chapter
+                    ?: return
+                translateDownloadedChapter(chapter)
+            }
+        }
+    }
+
+    private fun translateDownloadedChapter(chapter: Chapter) {
+        val state = successState ?: return
+        screenModelScope.launchIO {
+            val readerChapter = ReaderChapter(chapter.toDbChapter())
+            val loader = DownloadPageLoader(
+                chapter = readerChapter,
+                manga = state.manga,
+                source = state.source,
+                downloadManager = downloadManager,
+                downloadProvider = Injekt.get<MangaDownloadProvider>(),
+            )
+            try {
+                val pages = loader.getPages()
+                if (pages.isEmpty()) {
+                    loader.recycle()
+                    withUIContext { context.toast("No pages found in downloaded chapter") }
+                    return@launchIO
+                }
+                pages.forEach { it.chapter = readerChapter }
+                val subtitlePrefs = Injekt.get<SubtitlePreferences>()
+                val script = OcrScript.entries.firstOrNull {
+                    it.name == subtitlePrefs.mangaOcrScript().get()
+                } ?: OcrScript.AUTO
+                val targetLang = subtitlePrefs.subtitleTranslationTargetLang().get()
+                val client = Injekt.get<NetworkHelper>().client
+                withUIContext {
+                    context.toast("Translating downloaded chapter in background (${pages.size} pages)")
+                }
+                MangaPanelTranslator.startChapterTranslation(
+                    context = context,
+                    pages = pages,
+                    startIndex = 0,
+                    script = script,
+                    targetLang = targetLang,
+                    client = client,
+                    onFinished = { loader.recycle() },
+                )
+            } catch (e: Throwable) {
+                loader.recycle()
+                withUIContext {
+                    context.toast("Failed to translate chapter: ${e.message}")
+                }
             }
         }
     }

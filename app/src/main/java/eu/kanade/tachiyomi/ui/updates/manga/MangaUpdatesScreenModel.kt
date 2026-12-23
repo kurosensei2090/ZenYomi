@@ -175,6 +175,7 @@ class MangaUpdatesScreenModel(
                 ChapterDownloadAction.DELETE -> {
                     deleteChapters(items)
                 }
+                ChapterDownloadAction.TRANSLATE -> Unit
             }
             toggleAllSelection(false)
         }

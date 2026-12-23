@@ -17,7 +17,7 @@ import uy.kohesive.injekt.injectLazy
 /**
  * Loader used to load a chapter from the downloaded chapters.
  */
-internal class DownloadPageLoader(
+class DownloadPageLoader(
     private val chapter: ReaderChapter,
     private val manga: Manga,
     private val source: MangaSource,
