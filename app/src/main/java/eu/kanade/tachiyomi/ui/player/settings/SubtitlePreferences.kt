@@ -60,6 +60,7 @@ class SubtitlePreferences(
     fun mangaAutoTranslate() = preferenceStore.getBoolean("pref_manga_auto_translate", false)
     fun mangaOcrScript() = preferenceStore.getString("pref_manga_ocr_script", "AUTO")
     fun mangaOverlayTheme() = preferenceStore.getString("pref_manga_overlay_theme", "light")
+    fun mangaOverlayAlpha() = preferenceStore.getInt("pref_manga_overlay_alpha", 255)
 }
 
 enum class SubtitleJustification(

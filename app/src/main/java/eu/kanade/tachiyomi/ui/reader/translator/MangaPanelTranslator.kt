@@ -86,6 +86,9 @@ object MangaPanelTranslator {
     private val _overlayTheme = MutableStateFlow("light")
     val overlayTheme: StateFlow<String> = _overlayTheme.asStateFlow()
 
+    private val _overlayAlpha = MutableStateFlow(255)
+    val overlayAlpha: StateFlow<Int> = _overlayAlpha.asStateFlow()
+
     private val _translatingPages = MutableStateFlow<Set<String>>(emptySet())
     val translatingPages: StateFlow<Set<String>> = _translatingPages.asStateFlow()
 
@@ -106,6 +109,10 @@ object MangaPanelTranslator {
 
     fun setOverlayTheme(theme: String) {
         _overlayTheme.value = theme
+    }
+
+    fun setOverlayAlpha(alpha: Int) {
+        _overlayAlpha.value = alpha.coerceIn(100, 255)
     }
 
     fun pageKey(page: ReaderPage): String {

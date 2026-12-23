@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.1.1] - 2026-12-22
 
-### 🌟 Overview of Release 1.1.1 (Build 161)
-ZenYomi v1.1.1 upgrades **In-Reader Manga Panel Translation** with non-blocking background chapter translation so users can keep reading while an entire chapter translates, complete with **Pause / Resume**, **Cancel**, and **current-page-first** priority queuing (#99, Build 161).
+### 🌟 Overview of Release 1.1.1 (Builds 161 – 162)
+ZenYomi v1.1.1 upgrades **In-Reader Manga Panel Translation** with non-blocking background chapter translation so users can keep reading while an entire chapter translates, complete with **Pause / Resume**, **Cancel**, and **current-page-first** priority queuing (#99, Build 161), and makes **Light / Dark** bubble backgrounds 100% solid by default with a live **Background Opacity** slider (#99, Build 162).
 
 ### 🎨 New Features & Changes
+- **Solid Bubble Backgrounds & Opacity Slider (Issue #99, Build 162)**:
+  - Changed the default **Light** and **Dark** bubble background opacity from `95%` (`alpha = 242`) to **`100%` solid (`alpha = 255`)** in `PanelTranslationOverlayView` (`ReaderPageImageView`) so original text underneath no longer bleeds through.
+  - Added `SubtitlePreferences.mangaOverlayAlpha()`, `MangaPanelTranslator.overlayAlpha`, and a **Background Opacity** slider (`50%–100%`) in the **Manga Panel Translator** dialog (`ReaderActivity`).
 - **Non-Blocking Background Chapter Translation with Pause / Resume / Cancel (Issue #99, Build 161)**:
   - Added `startChapterTranslation()`, `pauseChapterTranslation()`, `resumeChapterTranslation()`, and `cancelChapterTranslation()` in `MangaPanelTranslator` with `chapterTranslationState` (`StateFlow<ChapterTranslationState?>`) and `chapterBannerMessage`.
   - Tapping **Translate Chapter** now closes the modal dialog immediately so you can continue reading uninterrupted, and prioritizes translating from your **current page forward** first.

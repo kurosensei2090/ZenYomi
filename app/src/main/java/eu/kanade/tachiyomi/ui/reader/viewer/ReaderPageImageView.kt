@@ -475,11 +475,12 @@ open class ReaderPageImageView @JvmOverloads constructor(
         private var currentResult: PageTranslationResult? = null
         private var showOverlay: Boolean = true
         private var overlayTheme: String = "light"
+        private var overlayAlpha: Int = 255
         private var collectJob: Job? = null
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
         private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(242, 255, 255, 255)
+            color = Color.argb(255, 255, 255, 255)
             style = Paint.Style.FILL
         }
         private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -496,22 +497,24 @@ open class ReaderPageImageView @JvmOverloads constructor(
             isFocusable = false
         }
 
-        private fun applyTheme(theme: String) {
+        private fun applyTheme(theme: String, alpha: Int) {
             overlayTheme = theme
+            overlayAlpha = alpha.coerceIn(100, 255)
             when (theme) {
                 "dark" -> {
-                    bgPaint.color = Color.argb(242, 24, 24, 28)
-                    borderPaint.color = Color.argb(160, 120, 120, 130)
+                    bgPaint.color = Color.argb(overlayAlpha, 24, 24, 28)
+                    borderPaint.color = Color.argb(overlayAlpha.coerceAtLeast(160), 110, 110, 120)
                     textPaint.color = Color.WHITE
                 }
                 "translucent" -> {
-                    bgPaint.color = Color.argb(195, 255, 255, 255)
-                    borderPaint.color = Color.argb(110, 140, 140, 140)
+                    val transAlpha = overlayAlpha.coerceAtMost(215)
+                    bgPaint.color = Color.argb(transAlpha, 255, 255, 255)
+                    borderPaint.color = Color.argb(130, 140, 140, 140)
                     textPaint.color = Color.BLACK
                 }
                 else -> {
-                    bgPaint.color = Color.argb(242, 255, 255, 255)
-                    borderPaint.color = Color.argb(140, 160, 160, 160)
+                    bgPaint.color = Color.argb(overlayAlpha, 255, 255, 255)
+                    borderPaint.color = Color.argb(overlayAlpha.coerceAtLeast(160), 150, 150, 150)
                     textPaint.color = Color.BLACK
                 }
             }
@@ -521,7 +524,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
             currentKey = key
             currentResult = MangaPanelTranslator.translationsState.value[key]
             showOverlay = MangaPanelTranslator.overlayVisible.value
-            applyTheme(MangaPanelTranslator.overlayTheme.value)
+            applyTheme(MangaPanelTranslator.overlayTheme.value, MangaPanelTranslator.overlayAlpha.value)
             invalidate()
         }
 
@@ -533,13 +536,14 @@ open class ReaderPageImageView @JvmOverloads constructor(
                     MangaPanelTranslator.translationsState,
                     MangaPanelTranslator.overlayVisible,
                     MangaPanelTranslator.overlayTheme,
-                ) { map, visible, theme ->
+                    MangaPanelTranslator.overlayAlpha,
+                ) { map, visible, theme, alpha ->
                     val k = currentKey
-                    Triple(if (k != null) map[k] else null, visible, theme)
-                }.collect { (res, visible, theme) ->
+                    Pair(if (k != null) map[k] else null, Triple(visible, theme, alpha))
+                }.collect { (res, style) ->
                     currentResult = res
-                    showOverlay = visible
-                    applyTheme(theme)
+                    showOverlay = style.first
+                    applyTheme(style.second, style.third)
                     invalidate()
                 }
             }

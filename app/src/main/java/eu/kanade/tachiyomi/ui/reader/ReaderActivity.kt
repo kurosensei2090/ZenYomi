@@ -54,6 +54,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -434,6 +435,7 @@ class ReaderActivity : BaseActivity() {
             val autoTranslateManga by subtitlePrefs.mangaAutoTranslate().collectAsState()
             val savedOcrScriptName by subtitlePrefs.mangaOcrScript().collectAsState()
             val savedOverlayTheme by subtitlePrefs.mangaOverlayTheme().collectAsState()
+            val savedOverlayAlpha by subtitlePrefs.mangaOverlayAlpha().collectAsState()
             val currentProvider by subtitlePrefs.subtitleTranslationProvider().collectAsState()
             var showTranslatePageDialog by remember { mutableStateOf(false) }
             var isTranslatingPage by remember { mutableStateOf(false) }
@@ -475,6 +477,10 @@ class ReaderActivity : BaseActivity() {
 
             LaunchedEffect(savedOverlayTheme) {
                 MangaPanelTranslator.setOverlayTheme(savedOverlayTheme)
+            }
+
+            LaunchedEffect(savedOverlayAlpha) {
+                MangaPanelTranslator.setOverlayAlpha(savedOverlayAlpha)
             }
 
             LaunchedEffect(chapterBanner) {
@@ -783,11 +789,28 @@ class ReaderActivity : BaseActivity() {
                                             onClick = {
                                                 subtitlePrefs.mangaOverlayTheme().set(id)
                                                 MangaPanelTranslator.setOverlayTheme(id)
+                                                val targetAlpha = if (id == "translucent") 195 else 255
+                                                subtitlePrefs.mangaOverlayAlpha().set(targetAlpha)
+                                                MangaPanelTranslator.setOverlayAlpha(targetAlpha)
                                             },
                                             label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                                         )
                                     }
                                 }
+                                val opacityPct = ((savedOverlayAlpha.coerceIn(100, 255) / 255f) * 100).toInt()
+                                Text(
+                                    text = "Background Opacity: $opacityPct%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                                Slider(
+                                    value = savedOverlayAlpha.coerceIn(100, 255).toFloat(),
+                                    onValueChange = { value ->
+                                        val alpha = value.toInt().coerceIn(100, 255)
+                                        subtitlePrefs.mangaOverlayAlpha().set(alpha)
+                                        MangaPanelTranslator.setOverlayAlpha(alpha)
+                                    },
+                                    valueRange = 128f..255f,
+                                )
                                 Text(
                                     text = "Original text language (OCR):",
                                     style = MaterialTheme.typography.labelMedium,
