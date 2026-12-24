@@ -45,6 +45,7 @@ import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.translator.ChapterTranslationTask
 import eu.kanade.tachiyomi.ui.reader.translator.MangaPanelTranslator
 import eu.kanade.tachiyomi.ui.reader.translator.OcrScript
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
@@ -764,48 +765,74 @@ class MangaScreenModel(
 
     private fun translateDownloadedChapter(chapter: Chapter) {
         val state = successState ?: return
-        screenModelScope.launchIO {
-            val readerChapter = ReaderChapter(chapter.toDbChapter())
-            val loader = DownloadPageLoader(
-                chapter = readerChapter,
-                manga = state.manga,
-                source = state.source,
-                downloadManager = downloadManager,
-                downloadProvider = Injekt.get<MangaDownloadProvider>(),
-            )
-            try {
-                val pages = loader.getPages()
-                if (pages.isEmpty()) {
-                    loader.recycle()
-                    withUIContext { context.toast("No pages found in downloaded chapter") }
-                    return@launchIO
-                }
-                pages.forEach { it.chapter = readerChapter }
-                val subtitlePrefs = Injekt.get<SubtitlePreferences>()
-                val script = OcrScript.entries.firstOrNull {
-                    it.name == subtitlePrefs.mangaOcrScript().get()
-                } ?: OcrScript.AUTO
-                val targetLang = subtitlePrefs.subtitleTranslationTargetLang().get()
-                val client = Injekt.get<NetworkHelper>().client
-                withUIContext {
-                    context.toast("Translating downloaded chapter in background (${pages.size} pages)")
-                }
-                MangaPanelTranslator.startChapterTranslation(
-                    context = context,
-                    pages = pages,
-                    startIndex = 0,
-                    script = script,
-                    targetLang = targetLang,
-                    client = client,
-                    onFinished = { loader.recycle() },
-                )
-            } catch (e: Throwable) {
-                loader.recycle()
-                withUIContext {
-                    context.toast("Failed to translate chapter: ${e.message}")
-                }
-            }
+        translateDownloadedChapters(state, listOf(chapter))
+    }
+
+    fun translateAllDownloadedChapters() {
+        val state = successState ?: return
+        val downloaded = state.processedChapters
+            .filter { it.downloadState == MangaDownload.State.DOWNLOADED }
+            .map { it.chapter }
+            .sortedBy { it.chapterNumber }
+        if (downloaded.isEmpty()) {
+            context.toast("No downloaded chapters to translate")
+            return
         }
+        translateDownloadedChapters(state, downloaded)
+    }
+
+    fun cancelChapterTranslation() {
+        MangaPanelTranslator.cancelChapterTranslation()
+    }
+
+    private fun translateDownloadedChapters(state: State.Success, chapters: List<Chapter>) {
+        if (chapters.isEmpty()) return
+        val subtitlePrefs = Injekt.get<SubtitlePreferences>()
+        val script = OcrScript.entries.firstOrNull {
+            it.name == subtitlePrefs.mangaOcrScript().get()
+        } ?: OcrScript.AUTO
+        val targetLang = subtitlePrefs.subtitleTranslationTargetLang().get()
+        val client = Injekt.get<NetworkHelper>().client
+        val downloadProvider = Injekt.get<MangaDownloadProvider>()
+
+        val tasks = chapters.map { chapter ->
+            var activeLoader: DownloadPageLoader? = null
+            ChapterTranslationTask(
+                chapterId = chapter.id,
+                chapterName = chapter.name,
+                loadPages = {
+                    val readerChapter = ReaderChapter(chapter.toDbChapter())
+                    val loader = DownloadPageLoader(
+                        chapter = readerChapter,
+                        manga = state.manga,
+                        source = state.source,
+                        downloadManager = downloadManager,
+                        downloadProvider = downloadProvider,
+                    ).also { activeLoader = it }
+                    val pages = loader.getPages()
+                    pages.forEach { it.chapter = readerChapter }
+                    pages
+                },
+                onFinished = {
+                    activeLoader?.recycle()
+                    activeLoader = null
+                },
+            )
+        }
+
+        val label = if (tasks.size == 1) {
+            "Translating downloaded chapter in background"
+        } else {
+            "Translating ${tasks.size} downloaded chapters sequentially"
+        }
+        context.toast(label)
+        MangaPanelTranslator.startMultiChapterTranslation(
+            context = context,
+            tasks = tasks,
+            script = script,
+            targetLang = targetLang,
+            client = client,
+        )
     }
 
     fun runDownloadAction(action: DownloadAction) {

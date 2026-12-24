@@ -172,6 +172,8 @@ class MangaScreen(
             onChapterSelected = screenModel::toggleSelection,
             onAllChapterSelected = screenModel::toggleAllSelection,
             onInvertSelection = screenModel::invertSelection,
+            onTranslateDownloadedClicked = screenModel::translateAllDownloadedChapters,
+            onCancelTranslationClicked = screenModel::cancelChapterTranslation,
         )
 
         var showScanlatorsDialog by remember { mutableStateOf(false) }

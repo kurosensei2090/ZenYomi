@@ -31,6 +31,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,6 +69,8 @@ import eu.kanade.tachiyomi.source.manga.getNameForMangaInfo
 import eu.kanade.tachiyomi.ui.browse.manga.extension.details.MangaSourcePreferencesScreen
 import eu.kanade.tachiyomi.ui.entries.manga.ChapterList
 import eu.kanade.tachiyomi.ui.entries.manga.MangaScreenModel
+import eu.kanade.tachiyomi.ui.reader.translator.ChapterTranslationState
+import eu.kanade.tachiyomi.ui.reader.translator.MangaPanelTranslator
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.items.chapter.model.Chapter
@@ -132,6 +135,8 @@ fun MangaScreen(
     onChapterSelected: (ChapterList.Item, Boolean, Boolean, Boolean) -> Unit,
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
+    onTranslateDownloadedClicked: (() -> Unit)? = null,
+    onCancelTranslationClicked: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val onCopyTagToClipboard: (tag: String) -> Unit = {
@@ -180,6 +185,8 @@ fun MangaScreen(
             onAllChapterSelected = onAllChapterSelected,
             onInvertSelection = onInvertSelection,
             onSettingsClicked = onSettingsClicked,
+            onTranslateDownloadedClicked = onTranslateDownloadedClicked,
+            onCancelTranslationClicked = onCancelTranslationClicked,
         )
     } else {
         MangaScreenLargeImpl(
@@ -216,6 +223,8 @@ fun MangaScreen(
             onAllChapterSelected = onAllChapterSelected,
             onInvertSelection = onInvertSelection,
             onSettingsClicked = onSettingsClicked,
+            onTranslateDownloadedClicked = onTranslateDownloadedClicked,
+            onCancelTranslationClicked = onCancelTranslationClicked,
         )
     }
 }
@@ -268,8 +277,14 @@ private fun MangaScreenSmallImpl(
     onChapterSelected: (ChapterList.Item, Boolean, Boolean, Boolean) -> Unit,
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
+    onTranslateDownloadedClicked: (() -> Unit)? = null,
+    onCancelTranslationClicked: (() -> Unit)? = null,
 ) {
     val chapterListState = rememberLazyListState()
+    val chapterTranslationState by MangaPanelTranslator.chapterTranslationState.collectAsState()
+    val hasDownloadedChapters = remember(state.processedChapters) {
+        state.processedChapters.fastAny { it.downloadState == MangaDownload.State.DOWNLOADED }
+    }
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -325,6 +340,12 @@ private fun MangaScreenSmallImpl(
                 titleAlphaProvider = { titleAlpha },
                 backgroundAlphaProvider = { backgroundAlpha },
                 isManga = true,
+                onClickTranslateDownloaded = onTranslateDownloadedClicked.takeIf {
+                    hasDownloadedChapters && chapterTranslationState == null
+                },
+                onClickCancelTranslation = onCancelTranslationClicked.takeIf {
+                    chapterTranslationState != null
+                },
             )
         },
         bottomBar = {
@@ -462,6 +483,7 @@ private fun MangaScreenSmallImpl(
                         onDownloadChapter = onDownloadChapter,
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
+                        chapterTranslationState = chapterTranslationState,
                     )
                 }
             }
@@ -517,9 +539,15 @@ fun MangaScreenLargeImpl(
     onChapterSelected: (ChapterList.Item, Boolean, Boolean, Boolean) -> Unit,
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
+    onTranslateDownloadedClicked: (() -> Unit)? = null,
+    onCancelTranslationClicked: (() -> Unit)? = null,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
+    val chapterTranslationState by MangaPanelTranslator.chapterTranslationState.collectAsState()
+    val hasDownloadedChapters = remember(state.processedChapters) {
+        state.processedChapters.fastAny { it.downloadState == MangaDownload.State.DOWNLOADED }
+    }
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -567,6 +595,12 @@ fun MangaScreenLargeImpl(
                 titleAlphaProvider = { 1f },
                 backgroundAlphaProvider = { 1f },
                 isManga = true,
+                onClickTranslateDownloaded = onTranslateDownloadedClicked.takeIf {
+                    hasDownloadedChapters && chapterTranslationState == null
+                },
+                onClickCancelTranslation = onCancelTranslationClicked.takeIf {
+                    chapterTranslationState != null
+                },
             )
         },
         bottomBar = {
@@ -706,6 +740,7 @@ fun MangaScreenLargeImpl(
                                 onDownloadChapter = onDownloadChapter,
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
+                                chapterTranslationState = chapterTranslationState,
                             )
                         }
                     }
@@ -768,6 +803,7 @@ private fun LazyListScope.sharedChapterItems(
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
     onChapterSelected: (ChapterList.Item, Boolean, Boolean, Boolean) -> Unit,
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
+    chapterTranslationState: ChapterTranslationState? = null,
 ) {
     items(
         items = chapters,
@@ -832,6 +868,17 @@ private fun LazyListScope.sharedChapterItems(
                     },
                     onChapterSwipe = {
                         onChapterSwipe(item, it)
+                    },
+                    translationProgress = chapterTranslationState
+                        ?.takeIf { it.chapterId == item.chapter.id }
+                        ?.let { it.done to it.total },
+                    isTranslationPaused = chapterTranslationState?.isPaused == true,
+                    onClickTranslationProgress = {
+                        if (chapterTranslationState?.isPaused == true) {
+                            MangaPanelTranslator.resumeChapterTranslation()
+                        } else {
+                            MangaPanelTranslator.pauseChapterTranslation()
+                        }
                     },
                 )
             }

@@ -6,10 +6,14 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.1.1] - 2026-12-22
 
-### 🌟 Overview of Release 1.1.1 (Builds 161 – 163)
-ZenYomi v1.1.1 upgrades **In-Reader Manga Panel Translation** with non-blocking background chapter translation so users can keep reading while an entire chapter translates, complete with **Pause / Resume**, **Cancel**, and **current-page-first** priority queuing (#99, Build 161), makes **Light / Dark** bubble backgrounds 100% solid by default with a live **Background Opacity** slider (#99, Build 162), and adds **Translate chapter** support directly on downloaded chapters from the Manga chapter list with unified cache keys across online and `.cbz` archive downloads (#99, Build 163).
+### 🌟 Overview of Release 1.1.1 (Builds 161 – 164)
+ZenYomi v1.1.1 upgrades **In-Reader Manga Panel Translation** with non-blocking background chapter translation so users can keep reading while an entire chapter translates, complete with **Pause / Resume**, **Cancel**, and **current-page-first** priority queuing (#99, Build 161), makes **Light / Dark** bubble backgrounds 100% solid by default with a live **Background Opacity** slider (#99, Build 162), adds **Translate chapter** support directly on downloaded chapters from the Manga chapter list with unified cache keys across online and `.cbz` archive downloads (#99, Build 163), and adds sequential **Translate downloaded chapters** in the top `⋮` menu, an Android progress notification, and live `文A` circular progress indicators on chapter rows (#99, Build 164).
 
 ### 🎨 New Features & Changes
+- **Sequential Multi-Chapter Translation, System Notification & Chapter Row Progress (Issue #99, Build 164)**:
+  - Added **Translate downloaded chapters** (and **Cancel chapter translation** when active) to the top-right `⋮` overflow menu in `EntryToolbar` / `MangaScreen`, translating all downloaded chapters sequentially in the background via `MangaPanelTranslator.startMultiChapterTranslation()`.
+  - Added a lightweight Android progress notification (`Notifications.ID_TRANSLATE_CHAPTER_PROGRESS`) showing current chapter, `done/total pages · pct%`, and completion status.
+  - Added a live `Translate` (`文A`) circular progress ring and `"Translating — done/total pages · pct%"` status line directly on the active chapter row in `MangaChapterListItem`.
 - **Downloaded Chapter Translation Support & Unified Cache Keys (Issue #99, Build 163)**:
   - Unified `MangaPanelTranslator.pageKey()` to `${chId}_${page.index}` so translations work identically across online chapters, directory-downloaded chapters, and `.cbz` archive chapters.
   - Added **Translate chapter** (`ChapterDownloadAction.TRANSLATE`) to the downloaded chapter menu in `DownloadedIndicator` (`MangaScreenModel.translateDownloadedChapter()`), allowing downloaded chapters to be translated in the background directly from the Manga chapter list using `DownloadPageLoader`.

@@ -50,6 +50,8 @@ fun EntryToolbar(
     backgroundAlphaProvider: () -> Float,
     isManga: Boolean,
     modifier: Modifier = Modifier,
+    onClickTranslateDownloaded: (() -> Unit)? = null,
+    onClickCancelTranslation: (() -> Unit)? = null,
 ) {
     val isActionMode = actionModeCounter > 0
     AppBar(
@@ -150,6 +152,22 @@ fun EntryToolbar(
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.action_share),
                                 onClick = onClickShare,
+                            ),
+                        )
+                    }
+                    if (onClickTranslateDownloaded != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = "Translate downloaded chapters",
+                                onClick = onClickTranslateDownloaded,
+                            ),
+                        )
+                    }
+                    if (onClickCancelTranslation != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = "Cancel chapter translation",
+                                onClick = onClickCancelTranslation,
                             ),
                         )
                     }

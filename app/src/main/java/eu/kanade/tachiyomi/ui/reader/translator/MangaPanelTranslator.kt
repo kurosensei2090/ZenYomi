@@ -15,9 +15,13 @@ import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.util.system.cancelNotification
+import eu.kanade.tachiyomi.util.system.notificationBuilder
+import eu.kanade.tachiyomi.util.system.notify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,10 +73,21 @@ data class PageTranslationResult(
 )
 
 data class ChapterTranslationState(
+    val chapterId: Long = -1L,
+    val chapterName: String = "",
     val done: Int,
     val total: Int,
     val translatedCount: Int,
     val isPaused: Boolean,
+    val queueIndex: Int = 0,
+    val queueTotal: Int = 1,
+)
+
+data class ChapterTranslationTask(
+    val chapterId: Long,
+    val chapterName: String,
+    val loadPages: suspend () -> List<ReaderPage>,
+    val onFinished: () -> Unit = {},
 )
 
 object MangaPanelTranslator {
@@ -162,6 +177,47 @@ object MangaPanelTranslator {
         keys.forEach { cacheFile(context, it).delete() }
     }
 
+    private fun updateTranslationNotification(
+        context: Context,
+        state: ChapterTranslationState,
+    ) {
+        val pct = if (state.total > 0) ((state.done * 100f) / state.total).toInt().coerceIn(0, 100) else 0
+        val queuePrefix = if (state.queueTotal > 1) "(${state.queueIndex + 1}/${state.queueTotal}) " else ""
+        val namePart = state.chapterName.ifBlank { "chapter" }
+        val title = if (state.isPaused) {
+            "Paused: $queuePrefix$namePart"
+        } else {
+            "Translating $queuePrefix$namePart"
+        }
+        val notification = context.notificationBuilder(Notifications.CHANNEL_DOWNLOADER_PROGRESS) {
+            setSmallIcon(if (state.isPaused) android.R.drawable.ic_media_pause else android.R.drawable.stat_sys_download)
+            setContentTitle(title)
+            setContentText("${state.done}/${state.total} pages · $pct%")
+            setProgress(state.total.coerceAtLeast(1), state.done.coerceAtLeast(0), false)
+            setOngoing(true)
+            setOnlyAlertOnce(true)
+            setSilent(true)
+        }.build()
+        runCatching { context.notify(Notifications.ID_TRANSLATE_CHAPTER_PROGRESS, notification) }
+    }
+
+    private fun finishTranslationNotification(
+        context: Context,
+        title: String,
+        text: String,
+    ) {
+        val notification = context.notificationBuilder(Notifications.CHANNEL_DOWNLOADER_PROGRESS) {
+            setSmallIcon(android.R.drawable.stat_sys_download_done)
+            setContentTitle(title)
+            setContentText(text)
+            setProgress(0, 0, false)
+            setOngoing(false)
+            setAutoCancel(true)
+            setSilent(true)
+        }.build()
+        runCatching { context.notify(Notifications.ID_TRANSLATE_CHAPTER_PROGRESS, notification) }
+    }
+
     fun startChapterTranslation(
         context: Context,
         pages: List<ReaderPage>,
@@ -172,54 +228,118 @@ object MangaPanelTranslator {
         onFinished: (() -> Unit)? = null,
     ) {
         if (pages.isEmpty()) return
+        val firstPage = pages.first()
+        val chId = firstPage.chapter.chapter.id ?: -1L
+        val chName = firstPage.chapter.chapter.name
+        val safeStart = startIndex.coerceIn(0, pages.lastIndex)
+        val orderedPages = pages.drop(safeStart) + pages.take(safeStart)
+        startMultiChapterTranslation(
+            context = context,
+            tasks = listOf(
+                ChapterTranslationTask(
+                    chapterId = chId,
+                    chapterName = chName,
+                    loadPages = { orderedPages },
+                    onFinished = { onFinished?.invoke() },
+                ),
+            ),
+            script = script,
+            targetLang = targetLang,
+            client = client,
+        )
+    }
+
+    fun startMultiChapterTranslation(
+        context: Context,
+        tasks: List<ChapterTranslationTask>,
+        script: OcrScript,
+        targetLang: String,
+        client: OkHttpClient,
+    ) {
+        if (tasks.isEmpty()) return
         chapterJob?.cancel()
         chapterPaused = false
         _chapterBannerMessage.value = null
-
-        val safeStart = startIndex.coerceIn(0, pages.lastIndex)
-        val orderedPages = pages.drop(safeStart) + pages.take(safeStart)
-        val total = orderedPages.size
+        val appContext = context.applicationContext
 
         chapterJob = chapterScope.launch {
-            var done = 0
-            var translatedCount = 0
-            _chapterTranslationState.value = ChapterTranslationState(0, total, 0, isPaused = false)
+            var totalChaptersTranslated = 0
+            val queueTotal = tasks.size
             try {
-                for (page in orderedPages) {
-                    while (chapterPaused) {
-                        currentCoroutineContext().ensureActive()
-                        delay(200L)
-                    }
+                for ((qIdx, task) in tasks.withIndex()) {
                     currentCoroutineContext().ensureActive()
-                    val key = pageKey(page)
-                    if (getCachedForPage(context, key) == null) {
-                        try {
-                            translatePage(context, page, script, targetLang, client)
-                            translatedCount++
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Throwable) {
-                            // Continue translating remaining pages if one page fails
+                    try {
+                        val pages = task.loadPages()
+                        if (pages.isEmpty()) continue
+                        val total = pages.size
+                        var done = 0
+                        var translatedCount = 0
+                        val initialState = ChapterTranslationState(
+                            chapterId = task.chapterId,
+                            chapterName = task.chapterName,
+                            done = 0,
+                            total = total,
+                            translatedCount = 0,
+                            isPaused = chapterPaused,
+                            queueIndex = qIdx,
+                            queueTotal = queueTotal,
+                        )
+                        _chapterTranslationState.value = initialState
+                        updateTranslationNotification(appContext, initialState)
+
+                        for (page in pages) {
+                            while (chapterPaused) {
+                                currentCoroutineContext().ensureActive()
+                                delay(200L)
+                            }
+                            currentCoroutineContext().ensureActive()
+                            val key = pageKey(page)
+                            if (getCachedForPage(appContext, key) == null) {
+                                try {
+                                    translatePage(appContext, page, script, targetLang, client)
+                                    translatedCount++
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Throwable) {
+                                    // Continue translating remaining pages if one page fails
+                                }
+                            } else {
+                                translatedCount++
+                            }
+                            done++
+                            val updatedState = ChapterTranslationState(
+                                chapterId = task.chapterId,
+                                chapterName = task.chapterName,
+                                done = done,
+                                total = total,
+                                translatedCount = translatedCount,
+                                isPaused = chapterPaused,
+                                queueIndex = qIdx,
+                                queueTotal = queueTotal,
+                            )
+                            _chapterTranslationState.value = updatedState
+                            updateTranslationNotification(appContext, updatedState)
                         }
-                    } else {
-                        translatedCount++
+                        totalChaptersTranslated++
+                    } finally {
+                        runCatching { task.onFinished() }
                     }
-                    done++
-                    _chapterTranslationState.value = ChapterTranslationState(
-                        done = done,
-                        total = total,
-                        translatedCount = translatedCount,
-                        isPaused = chapterPaused,
-                    )
                 }
-                _chapterBannerMessage.value = "Chapter translated ($translatedCount/$total)"
+                val summary = if (queueTotal > 1) {
+                    "Translated $totalChaptersTranslated/$queueTotal chapters"
+                } else {
+                    val last = _chapterTranslationState.value
+                    "Chapter translated (${last?.translatedCount ?: 0}/${last?.total ?: 0})"
+                }
+                _chapterBannerMessage.value = summary
+                finishTranslationNotification(appContext, "Translation complete", summary)
             } catch (e: CancellationException) {
                 _chapterBannerMessage.value = "Chapter translation cancelled"
+                runCatching { appContext.cancelNotification(Notifications.ID_TRANSLATE_CHAPTER_PROGRESS) }
                 throw e
             } finally {
                 chapterPaused = false
                 _chapterTranslationState.value = null
-                runCatching { onFinished?.invoke() }
             }
         }
     }
