@@ -1,30 +1,33 @@
 package eu.kanade.presentation.more.stats
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CollectionsBookmark
-import androidx.compose.material.icons.outlined.LocalLibrary
-import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import eu.kanade.presentation.more.stats.components.StatsItem
-import eu.kanade.presentation.more.stats.components.StatsOverviewItem
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.stats.data.StatsData
 import eu.kanade.presentation.util.toDurationString
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
-import tachiyomi.presentation.core.components.SectionCard
-import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import java.util.Locale
 import kotlin.time.DurationUnit
@@ -39,8 +42,9 @@ fun AnimeStatsScreenContent(
     LazyColumn(
         state = statListState,
         contentPadding = paddingValues,
-        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        item { Spacer(modifier = Modifier.height(4.dp)) }
         item {
             OverviewSection(state.overview)
         }
@@ -52,6 +56,59 @@ fun AnimeStatsScreenContent(
         }
         item {
             TrackerStats(state.trackers)
+        }
+        item {
+            Spacer(
+                modifier = Modifier
+                    .height(24.dp)
+                    .navigationBarsPadding(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AnimeStatsSectionTitle(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun AnimeStatMetricCard(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -67,26 +124,32 @@ private fun LazyItemScope.OverviewSection(
             .toDuration(DurationUnit.MILLISECONDS)
             .toDurationString(context, fallback = none)
     }
-    SectionCard(MR.strings.label_overview_section) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AnimeStatsSectionTitle(stringResource(MR.strings.label_overview_section))
         Row(
-            modifier = Modifier.height(IntrinsicSize.Min),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            StatsOverviewItem(
-                title = data.libraryAnimeCount.toString(),
-                subtitle = stringResource(MR.strings.in_library),
-                icon = Icons.Outlined.CollectionsBookmark,
+            AnimeStatMetricCard(
+                value = data.libraryAnimeCount.toString(),
+                label = stringResource(MR.strings.in_library),
+                modifier = Modifier.weight(1f),
             )
-            StatsOverviewItem(
-                title = readDurationString,
-                subtitle = stringResource(AYMR.strings.label_watched_duration),
-                icon = Icons.Outlined.Schedule,
-            )
-            StatsOverviewItem(
-                title = data.completedAnimeCount.toString(),
-                subtitle = stringResource(MR.strings.label_completed_titles),
-                icon = Icons.Outlined.LocalLibrary,
+            AnimeStatMetricCard(
+                value = data.completedAnimeCount.toString(),
+                label = stringResource(MR.strings.label_completed_titles),
+                modifier = Modifier.weight(1f),
             )
         }
+        AnimeStatMetricCard(
+            value = readDurationString,
+            label = stringResource(AYMR.strings.label_watched_duration),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        )
     }
 }
 
@@ -94,21 +157,32 @@ private fun LazyItemScope.OverviewSection(
 private fun LazyItemScope.TitlesStats(
     data: StatsData.AnimeTitles,
 ) {
-    SectionCard(MR.strings.label_titles_section) {
-        Row {
-            StatsItem(
-                data.globalUpdateItemCount.toString(),
-                stringResource(MR.strings.label_titles_in_global_update),
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AnimeStatsSectionTitle(stringResource(MR.strings.label_titles_section))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AnimeStatMetricCard(
+                value = data.startedAnimeCount.toString(),
+                label = stringResource(MR.strings.label_started),
+                modifier = Modifier.weight(1f),
             )
-            StatsItem(
-                data.startedAnimeCount.toString(),
-                stringResource(MR.strings.label_started),
-            )
-            StatsItem(
-                data.localAnimeCount.toString(),
-                stringResource(MR.strings.label_local),
+            AnimeStatMetricCard(
+                value = data.localAnimeCount.toString(),
+                label = stringResource(MR.strings.label_local),
+                modifier = Modifier.weight(1f),
             )
         }
+        AnimeStatMetricCard(
+            value = data.globalUpdateItemCount.toString(),
+            label = stringResource(MR.strings.label_titles_in_global_update),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        )
     }
 }
 
@@ -116,21 +190,32 @@ private fun LazyItemScope.TitlesStats(
 private fun LazyItemScope.EpisodeStats(
     data: StatsData.Episodes,
 ) {
-    SectionCard(AYMR.strings.episodes) {
-        Row {
-            StatsItem(
-                data.totalEpisodeCount.toString(),
-                stringResource(MR.strings.label_total_chapters),
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AnimeStatsSectionTitle(stringResource(AYMR.strings.episodes))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AnimeStatMetricCard(
+                value = data.totalEpisodeCount.toString(),
+                label = stringResource(MR.strings.label_total_chapters),
+                modifier = Modifier.weight(1f),
             )
-            StatsItem(
-                data.readEpisodeCount.toString(),
-                stringResource(AYMR.strings.label_watched_episodes),
-            )
-            StatsItem(
-                data.downloadCount.toString(),
-                stringResource(MR.strings.label_downloaded),
+            AnimeStatMetricCard(
+                value = data.readEpisodeCount.toString(),
+                label = stringResource(AYMR.strings.label_watched_episodes),
+                modifier = Modifier.weight(1f),
             )
         }
+        AnimeStatMetricCard(
+            value = data.downloadCount.toString(),
+            label = stringResource(MR.strings.label_downloaded),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        )
     }
 }
 
@@ -147,20 +232,31 @@ private fun LazyItemScope.TrackerStats(
             notApplicable
         }
     }
-    SectionCard(MR.strings.label_tracker_section) {
-        Row {
-            StatsItem(
-                data.trackedTitleCount.toString(),
-                stringResource(MR.strings.label_tracked_titles),
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AnimeStatsSectionTitle(stringResource(MR.strings.label_tracker_section))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AnimeStatMetricCard(
+                value = data.trackedTitleCount.toString(),
+                label = stringResource(MR.strings.label_tracked_titles),
+                modifier = Modifier.weight(1f),
             )
-            StatsItem(
-                meanScoreStr,
-                stringResource(MR.strings.label_mean_score),
-            )
-            StatsItem(
-                data.trackerCount.toString(),
-                stringResource(MR.strings.label_used),
+            AnimeStatMetricCard(
+                value = meanScoreStr,
+                label = stringResource(MR.strings.label_mean_score),
+                modifier = Modifier.weight(1f),
             )
         }
+        AnimeStatMetricCard(
+            value = data.trackerCount.toString(),
+            label = stringResource(MR.strings.label_used),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        )
     }
 }
