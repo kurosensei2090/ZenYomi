@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +56,7 @@ import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabNavigator
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.components.LocalFloatingBottomBarPadding
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
@@ -106,8 +108,12 @@ object HomeScreen : Screen() {
             val bottomNavVisible by produceState(initialValue = true) {
                 showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
             }
+            val floatingBarClearance = if (!isTabletUi() && floatingBottomBar && bottomNavVisible) 88.dp else 0.dp
             // Provide usable navigator to content screen
-            CompositionLocalProvider(LocalNavigator provides navigator) {
+            CompositionLocalProvider(
+                LocalNavigator provides navigator,
+                LocalFloatingBottomBarPadding provides floatingBarClearance,
+            ) {
                 Scaffold(
                     startBar = {
                         if (isTabletUi()) {
@@ -146,6 +152,17 @@ object HomeScreen : Screen() {
                         }
 
                         if (!isTabletUi() && floatingBottomBar) {
+                            val isDark = isSystemInDarkTheme()
+                            val glassColor = if (isDark) {
+                                Color(0xFF161618).copy(alpha = 0.62f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+                            }
+                            val glassBorder = if (isDark) {
+                                Color.White.copy(alpha = 0.14f)
+                            } else {
+                                Color.Black.copy(alpha = 0.10f)
+                            }
                             AnimatedVisibility(
                                 visible = bottomNavVisible,
                                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -156,22 +173,22 @@ object HomeScreen : Screen() {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .navigationBarsPadding()
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(36.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.56f),
+                                        color = glassColor,
                                         tonalElevation = 0.dp,
-                                        shadowElevation = 12.dp,
+                                        shadowElevation = 10.dp,
                                         border = BorderStroke(
                                             width = 1.dp,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                                            color = glassBorder,
                                         ),
                                     ) {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                                .padding(horizontal = 4.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             navStyle.tabs.fastForEach {
@@ -259,7 +276,7 @@ object HomeScreen : Screen() {
         Surface(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(30.dp))
+                .clip(RoundedCornerShape(28.dp))
                 .clickable {
                     if (!selected) {
                         tabNavigator.current = tab
@@ -267,15 +284,15 @@ object HomeScreen : Screen() {
                         scope.launch { tab.onReselect(navigator) }
                     }
                 },
-            shape = RoundedCornerShape(30.dp),
+            shape = RoundedCornerShape(28.dp),
             color = if (selected) {
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
             } else {
                 Color.Transparent
             },
         ) {
             Column(
-                modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                modifier = Modifier.padding(vertical = 5.dp, horizontal = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 CompositionLocalProvider(LocalContentColor provides tint) {

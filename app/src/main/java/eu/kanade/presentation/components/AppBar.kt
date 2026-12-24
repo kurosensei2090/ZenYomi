@@ -223,10 +223,22 @@ fun AppBarActions(
 
     if (regularActions.isEmpty() && overflowActions.isEmpty()) return
 
+    val isDark = isSystemInDarkTheme()
+    val pillColor = if (isDark) {
+        Color(0xFF1C1C1E).copy(alpha = 0.65f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+    }
+    val pillBorder = if (isDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        Color.Black.copy(alpha = 0.10f)
+    }
+
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+        color = pillColor,
+        border = BorderStroke(1.dp, pillBorder),
         modifier = Modifier.padding(end = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

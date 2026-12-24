@@ -3,15 +3,18 @@ package eu.kanade.tachiyomi.ui.browse
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,8 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -272,34 +279,59 @@ data object BrowseTab : Tab {
             content = { contentPadding, snackbarHostState ->
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (subTabs.size > 1) {
-                        SingleChoiceSegmentedButtonRow(
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.68f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
                         ) {
-                            subTabs.forEachIndexed { index, (labelRes, subTab) ->
-                                val baseLabel = stringResource(labelRes)
-                                val badge = subTab.badgeNumber
-                                val label = if (badge != null && badge > 0) {
-                                    "$baseLabel ($badge)"
-                                } else {
-                                    baseLabel
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(3.dp),
+                            ) {
+                                subTabs.forEachIndexed { index, (labelRes, subTab) ->
+                                    val selected = safeIndex == index
+                                    val baseLabel = stringResource(labelRes)
+                                    val badge = subTab.badgeNumber
+                                    val label = if (badge != null && badge > 0) {
+                                        "$baseLabel ($badge)"
+                                    } else {
+                                        baseLabel
+                                    }
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(17.dp))
+                                            .clickable { onSelectIndex(index) },
+                                        shape = RoundedCornerShape(17.dp),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 6.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
                                 }
-                                SegmentedButton(
-                                    selected = safeIndex == index,
-                                    onClick = { onSelectIndex(index) },
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = index,
-                                        count = subTabs.size,
-                                    ),
-                                    label = {
-                                        Text(
-                                            text = label,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                )
                             }
                         }
                     }

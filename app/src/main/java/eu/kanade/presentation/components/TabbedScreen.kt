@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -41,6 +42,8 @@ import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.i18n.stringResource
+
+val LocalFloatingBottomBarPadding = compositionLocalOf { 0.dp }
 
 @Composable
 fun TabbedScreen(
@@ -192,7 +195,9 @@ fun TabbedScreen(
                 key = { page -> tabs.getOrNull(page)?.titleRes?.resourceId ?: page },
             ) { page ->
                 tabs.getOrNull(page)?.content(
-                    PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                    PaddingValues(
+                        bottom = contentPadding.calculateBottomPadding() + LocalFloatingBottomBarPadding.current,
+                    ),
                     snackbarHostState,
                 )
             }
