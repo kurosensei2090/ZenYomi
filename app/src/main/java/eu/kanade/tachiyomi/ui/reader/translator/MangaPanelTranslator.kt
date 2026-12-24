@@ -41,6 +41,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -52,6 +54,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okio.buffer
@@ -68,6 +71,7 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -415,12 +419,14 @@ object MangaPanelTranslator {
                             val key = pageKey(page)
                             if (getCachedForPage(appContext, key) == null) {
                                 try {
-                                    translatePage(appContext, page, script, targetLang, client)
+                                    withTimeout(45_000L) {
+                                        translatePage(appContext, page, script, targetLang, client)
+                                    }
                                     translatedCount++
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (_: Throwable) {
-                                    // Continue translating remaining pages if one page fails
+                                    // Continue translating remaining pages if one page fails or times out
                                 }
                             } else {
                                 translatedCount++
@@ -661,13 +667,12 @@ object MangaPanelTranslator {
         )
     }
 
-    private fun runQuadrantPassOnBitmap(
+    private suspend fun runQuadrantPassOnBitmap(
         bitmap: Bitmap,
         script: OcrScript,
-    ): List<TranslatedPanelBlock> {
-        if (bitmap.width < 400 || bitmap.height < 400) return emptyList()
+    ): List<TranslatedPanelBlock> = coroutineScope {
+        if (bitmap.width < 400 || bitmap.height < 400) return@coroutineScope emptyList()
         val recognizer = createRecognizer(script)
-        val out = mutableListOf<TranslatedPanelBlock>()
         try {
             val cols = 2
             val rows = if (bitmap.height > 2000) ((bitmap.height + 1199) / 1200).coerceAtLeast(2) else 2
@@ -676,35 +681,39 @@ object MangaPanelTranslator {
             val stepX = (bitmap.width / cols).coerceAtLeast(1)
             val stepY = (bitmap.height / rows).coerceAtLeast(1)
 
-            for (r in 0 until rows) {
-                val y0 = (r * stepY - if (r > 0) overlapY / 2 else 0).coerceIn(0, bitmap.height - 1)
-                val y1 = ((r + 1) * stepY + if (r < rows - 1) overlapY / 2 else 0).coerceIn(y0 + 1, bitmap.height)
-                for (c in 0 until cols) {
-                    val x0 = (c * stepX - if (c > 0) overlapX / 2 else 0).coerceIn(0, bitmap.width - 1)
-                    val x1 = ((c + 1) * stepX + if (c < cols - 1) overlapX / 2 else 0).coerceIn(x0 + 1, bitmap.width)
-                    val crop = Bitmap.createBitmap(bitmap, x0, y0, x1 - x0, y1 - y0)
-                    try {
-                        out.addAll(
-                            runTileBothPasses(
-                                recognizer = recognizer,
-                                tile = crop,
-                                fullBitmap = bitmap,
-                                xOffset = x0.toFloat(),
-                                yOffset = y0.toFloat(),
-                            ),
+            val jobs = buildList {
+                for (r in 0 until rows) {
+                    val y0 = (r * stepY - if (r > 0) overlapY / 2 else 0).coerceIn(0, bitmap.height - 1)
+                    val y1 = ((r + 1) * stepY + if (r < rows - 1) overlapY / 2 else 0).coerceIn(y0 + 1, bitmap.height)
+                    for (c in 0 until cols) {
+                        val x0 = (c * stepX - if (c > 0) overlapX / 2 else 0).coerceIn(0, bitmap.width - 1)
+                        val x1 = ((c + 1) * stepX + if (c < cols - 1) overlapX / 2 else 0).coerceIn(x0 + 1, bitmap.width)
+                        add(
+                            async(Dispatchers.Default) {
+                                val crop = Bitmap.createBitmap(bitmap, x0, y0, x1 - x0, y1 - y0)
+                                try {
+                                    runTileBothPasses(
+                                        recognizer = recognizer,
+                                        tile = crop,
+                                        fullBitmap = bitmap,
+                                        xOffset = x0.toFloat(),
+                                        yOffset = y0.toFloat(),
+                                    )
+                                } finally {
+                                    crop.recycle()
+                                }
+                            },
                         )
-                    } finally {
-                        crop.recycle()
                     }
                 }
             }
+            jobs.awaitAll().flatten()
         } finally {
             runCatching { recognizer.close() }
         }
-        return out
     }
 
-    private fun runOcrOnBitmapTiled(bitmap: Bitmap, script: OcrScript): List<TranslatedPanelBlock> {
+    private suspend fun runOcrOnBitmapTiled(bitmap: Bitmap, script: OcrScript): List<TranslatedPanelBlock> = coroutineScope {
         val scriptsToRun = if (script == OcrScript.AUTO) {
             listOf(OcrScript.JAPANESE, OcrScript.KOREAN, OcrScript.CHINESE, OcrScript.LATIN)
         } else {
@@ -713,54 +722,63 @@ object MangaPanelTranslator {
 
         val tileHeight = 1800
         val overlap = 200
-        val allCandidatesByScript = mutableMapOf<OcrScript, MutableList<TranslatedPanelBlock>>()
-        scriptsToRun.forEach { allCandidatesByScript[it] = mutableListOf() }
-
-        for (s in scriptsToRun) {
-            val recognizer = createRecognizer(s)
-            try {
-                if (bitmap.height <= tileHeight + 200) {
-                    val normalBlocks = runTileBothPasses(recognizer, bitmap, bitmap, yOffset = 0f)
-                    allCandidatesByScript[s]?.addAll(normalBlocks)
-                } else {
-                    var y = 0
-                    while (y < bitmap.height) {
-                        val h = min(tileHeight, bitmap.height - y)
-                        val tile = Bitmap.createBitmap(bitmap, 0, y, bitmap.width, h)
-                        try {
-                            val tileBlocks = runTileBothPasses(recognizer, tile, bitmap, yOffset = y.toFloat())
-                            allCandidatesByScript[s]?.addAll(tileBlocks)
-                        } finally {
-                            tile.recycle()
+        val allCandidatesByScript = scriptsToRun.map { s ->
+            async(Dispatchers.Default) {
+                val recognizer = createRecognizer(s)
+                val blocks = mutableListOf<TranslatedPanelBlock>()
+                try {
+                    if (bitmap.height <= tileHeight + 200) {
+                        blocks.addAll(runTileBothPasses(recognizer, bitmap, bitmap, yOffset = 0f))
+                    } else {
+                        var y = 0
+                        while (y < bitmap.height) {
+                            val h = min(tileHeight, bitmap.height - y)
+                            val tile = Bitmap.createBitmap(bitmap, 0, y, bitmap.width, h)
+                            try {
+                                blocks.addAll(runTileBothPasses(recognizer, tile, bitmap, yOffset = y.toFloat()))
+                            } finally {
+                                tile.recycle()
+                            }
+                            if (y + h >= bitmap.height) break
+                            y += (tileHeight - overlap)
                         }
-                        if (y + h >= bitmap.height) break
-                        y += (tileHeight - overlap)
                     }
+                } finally {
+                    runCatching { recognizer.close() }
                 }
-            } finally {
-                runCatching { recognizer.close() }
+                s to blocks
             }
-        }
+        }.awaitAll().toMap()
 
         if (script != OcrScript.AUTO) {
             val combined = allCandidatesByScript[script].orEmpty() + runQuadrantPassOnBitmap(bitmap, script)
-            return deduplicateTileBlocks(combined)
+            return@coroutineScope deduplicateTileBlocks(combined)
         }
 
         // In AUTO mode, pick the script that detected the most characters/blocks,
-        // run an overlapping 2x2 quadrant pass on it (+ Latin) to catch small/corner bubbles,
+        // run an overlapping 2x2 quadrant pass on it (+ Latin) in parallel to catch small/corner bubbles,
         // and include any non-overlapping Latin blocks if a CJK script won.
         val bestEntry = allCandidatesByScript.maxByOrNull { (_, blocks) ->
             blocks.sumOf { it.originalText.length }
         }
         val bestScript = bestEntry?.key ?: OcrScript.LATIN
-        val primary = deduplicateTileBlocks(
-            bestEntry?.value.orEmpty() + runQuadrantPassOnBitmap(bitmap, bestScript),
-        ).toMutableList()
-        if (bestScript != OcrScript.LATIN) {
-            val latinBlocks = deduplicateTileBlocks(
-                allCandidatesByScript[OcrScript.LATIN].orEmpty() + runQuadrantPassOnBitmap(bitmap, OcrScript.LATIN),
-            )
+        val primaryDeferred = async(Dispatchers.Default) {
+            deduplicateTileBlocks(
+                bestEntry?.value.orEmpty() + runQuadrantPassOnBitmap(bitmap, bestScript),
+            ).toMutableList()
+        }
+        val latinDeferred = if (bestScript != OcrScript.LATIN) {
+            async(Dispatchers.Default) {
+                deduplicateTileBlocks(
+                    allCandidatesByScript[OcrScript.LATIN].orEmpty() + runQuadrantPassOnBitmap(bitmap, OcrScript.LATIN),
+                )
+            }
+        } else {
+            null
+        }
+        val primary = primaryDeferred.await()
+        if (latinDeferred != null) {
+            val latinBlocks = latinDeferred.await()
             for (lb in latinBlocks) {
                 val overlapsPrimary = primary.any { p ->
                     p.x < (lb.x + lb.width) && (p.x + p.width) > lb.x &&
@@ -771,7 +789,7 @@ object MangaPanelTranslator {
                 }
             }
         }
-        return primary
+        primary
     }
 
     private fun runTileBothPasses(
@@ -784,7 +802,9 @@ object MangaPanelTranslator {
         val normalBlocks = run {
             val (ocrBmp, invScale, ownsBmp) = prepareTileForOcr(tile, invert = false)
             try {
-                val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBmp, 0)))
+                val vt = runCatching {
+                    Tasks.await(recognizer.process(InputImage.fromBitmap(ocrBmp, 0)), 15, TimeUnit.SECONDS)
+                }.getOrNull() ?: return@run emptyList()
                 extractBlocksFromVisionText(vt, fullBitmap, xOffset = xOffset, yOffset = yOffset, invScale = invScale, isInverted = false)
             } finally {
                 if (ownsBmp) ocrBmp.recycle()
@@ -793,7 +813,9 @@ object MangaPanelTranslator {
         val invertedBlocks = run {
             val (invBmp, invScale, ownsBmp) = prepareTileForOcr(tile, invert = true)
             try {
-                val vt = Tasks.await(recognizer.process(InputImage.fromBitmap(invBmp, 0)))
+                val vt = runCatching {
+                    Tasks.await(recognizer.process(InputImage.fromBitmap(invBmp, 0)), 15, TimeUnit.SECONDS)
+                }.getOrNull() ?: return@run emptyList()
                 extractBlocksFromVisionText(vt, fullBitmap, xOffset = xOffset, yOffset = yOffset, invScale = invScale, isInverted = true)
             } finally {
                 if (ownsBmp) invBmp.recycle()
@@ -829,11 +851,13 @@ object MangaPanelTranslator {
         val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val cm = if (invert) {
+            val contrast = 1.2f
+            val translate = (0.5f * contrast + 0.5f) * 255f
             ColorMatrix(
                 floatArrayOf(
-                    -1f, 0f, 0f, 0f, 255f,
-                    0f, -1f, 0f, 0f, 255f,
-                    0f, 0f, -1f, 0f, 255f,
+                    -contrast, 0f, 0f, 0f, translate,
+                    0f, -contrast, 0f, 0f, translate,
+                    0f, 0f, -contrast, 0f, translate,
                     0f, 0f, 0f, 1f, 0f,
                 ),
             )
