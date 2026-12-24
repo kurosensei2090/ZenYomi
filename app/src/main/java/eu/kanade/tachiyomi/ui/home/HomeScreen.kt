@@ -3,12 +3,21 @@ package eu.kanade.tachiyomi.ui.home
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -31,7 +40,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -92,6 +103,9 @@ object HomeScreen : Screen() {
             tab = defaultTab,
             key = TAB_NAVIGATOR_KEY,
         ) { tabNavigator ->
+            val bottomNavVisible by produceState(initialValue = true) {
+                showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
+            }
             // Provide usable navigator to content screen
             CompositionLocalProvider(LocalNavigator provides navigator) {
                 Scaffold(
@@ -105,48 +119,15 @@ object HomeScreen : Screen() {
                         }
                     },
                     bottomBar = {
-                        if (!isTabletUi()) {
-                            val bottomNavVisible by produceState(initialValue = true) {
-                                showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
-                            }
+                        if (!isTabletUi() && !floatingBottomBar) {
                             AnimatedVisibility(
-                                visible = bottomNavVisible && (floatingBottomBar || tabNavigator.current != navStyle.moreTab),
+                                visible = bottomNavVisible && tabNavigator.current != navStyle.moreTab,
                                 enter = expandVertically(),
                                 exit = shrinkVertically(),
                             ) {
-                                if (floatingBottomBar) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .navigationBarsPadding()
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(36.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
-                                            tonalElevation = 6.dp,
-                                            shadowElevation = 12.dp,
-                                            border = BorderStroke(
-                                                width = 1.dp,
-                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                                            ),
-                                        ) {
-                                            Material3NavigationBar(
-                                                modifier = Modifier.height(64.dp),
-                                                containerColor = Color.Transparent,
-                                                windowInsets = WindowInsets(0),
-                                            ) {
-                                                navStyle.tabs.fastForEach {
-                                                    NavigationBarItem(it)
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    NavigationBar {
-                                        navStyle.tabs.fastForEach {
-                                            NavigationBarItem(it)
-                                        }
+                                NavigationBar {
+                                    navStyle.tabs.fastForEach {
+                                        NavigationBarItem(it)
                                     }
                                 }
                             }
@@ -156,11 +137,50 @@ object HomeScreen : Screen() {
                 ) { contentPadding ->
                     Box(
                         modifier = Modifier
+                            .fillMaxSize()
                             .padding(contentPadding)
                             .consumeWindowInsets(contentPadding),
                     ) {
                         tabNavigator.saveableState(key = tabNavigator.current.key, tabNavigator.current) {
                             tabNavigator.current.Content()
+                        }
+
+                        if (!isTabletUi() && floatingBottomBar) {
+                            AnimatedVisibility(
+                                visible = bottomNavVisible,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                                enter = fadeIn() + slideInVertically { it },
+                                exit = fadeOut() + slideOutVertically { it },
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .navigationBarsPadding()
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(36.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.56f),
+                                        tonalElevation = 0.dp,
+                                        shadowElevation = 12.dp,
+                                        border = BorderStroke(
+                                            width = 1.dp,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                                        ),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            navStyle.tabs.fastForEach {
+                                                FloatingNavItem(it)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -221,6 +241,54 @@ object HomeScreen : Screen() {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun RowScope.FloatingNavItem(tab: eu.kanade.presentation.util.Tab) {
+        val tabNavigator = LocalTabNavigator.current
+        val navigator = LocalNavigator.currentOrThrow
+        val scope = rememberCoroutineScope()
+        val selected = tabNavigator.current::class == tab::class
+        val tint = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(30.dp))
+                .clickable {
+                    if (!selected) {
+                        tabNavigator.current = tab
+                    } else {
+                        scope.launch { tab.onReselect(navigator) }
+                    }
+                },
+            shape = RoundedCornerShape(30.dp),
+            color = if (selected) {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+            } else {
+                Color.Transparent
+            },
+        ) {
+            Column(
+                modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides tint) {
+                    NavigationIconItem(tab)
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = tab.options.title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

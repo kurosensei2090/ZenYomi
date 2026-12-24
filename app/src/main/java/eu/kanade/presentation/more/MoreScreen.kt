@@ -81,6 +81,7 @@ fun MoreScreen(
             item {
                 LogoHeader()
             }
+            item { Spacer(modifier = Modifier.height(12.dp)) }
             item {
                 MoreCardGroup {
                     MoreSwitchRow(
@@ -214,7 +215,7 @@ fun MoreScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(16.dp)) }
+            item { Spacer(modifier = Modifier.height(96.dp)) }
         }
     }
 }

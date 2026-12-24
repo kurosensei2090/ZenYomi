@@ -46,9 +46,7 @@ fun LogoHeader() {
             text = "v${eu.kanade.tachiyomi.BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp, bottom = 28.dp),
+            modifier = Modifier.padding(top = 2.dp, bottom = 20.dp),
         )
-
-        HorizontalDivider()
     }
 }
