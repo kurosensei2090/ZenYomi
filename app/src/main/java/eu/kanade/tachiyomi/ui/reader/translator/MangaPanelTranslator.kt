@@ -626,14 +626,18 @@ object MangaPanelTranslator {
             } finally {
                 bitmap.recycle()
             }
+            val cleanedMerged = merged.map { block ->
+                block.copy(originalText = deduplicateRepeatedText(block.originalText))
+            }
             val translatedTexts = SubtitleTranslator.translateLinesBatch(
                 client = client,
-                texts = merged.map { it.originalText },
+                texts = cleanedMerged.map { it.originalText },
                 targetLang = targetLang,
             )
 
-            val finalBlocks = merged.mapIndexed { idx, block ->
-                block.copy(translatedText = translatedTexts.getOrElse(idx) { block.originalText })
+            val finalBlocks = cleanedMerged.mapIndexed { idx, block ->
+                val rawTranslated = translatedTexts.getOrElse(idx) { block.originalText }
+                block.copy(translatedText = deduplicateRepeatedText(rawTranslated))
             }
 
             val result = PageTranslationResult(imgW, imgH, finalBlocks)
@@ -1056,6 +1060,70 @@ object MangaPanelTranslator {
         return false
     }
 
+    private fun normalizeForComparison(text: String): String {
+        return text.lowercase()
+            .replace(Regex("[\\p{Punct}\\p{IsPunctuation}\\s]+"), " ")
+            .trim()
+    }
+
+    private fun textsAreSimilar(a: String, b: String): Boolean {
+        val normA = normalizeForComparison(a)
+        val normB = normalizeForComparison(b)
+        if (normA.isEmpty() || normB.isEmpty()) return false
+        if (normA == normB || normA.contains(normB) || normB.contains(normA)) return true
+        val tokensA = normA.split(' ').filter { it.isNotEmpty() }.toSet()
+        val tokensB = normB.split(' ').filter { it.isNotEmpty() }.toSet()
+        if (tokensA.isEmpty() || tokensB.isEmpty()) return false
+        val intersection = tokensA.intersect(tokensB).size.toFloat()
+        val union = tokensA.union(tokensB).size.coerceAtLeast(1).toFloat()
+        return (intersection / union) >= 0.72f
+    }
+
+    private fun mergeTextWithoutDuplication(first: String, second: String): String {
+        val a = first.trim()
+        val b = second.trim()
+        if (a.isEmpty()) return b
+        if (b.isEmpty()) return a
+        val normA = normalizeForComparison(a)
+        val normB = normalizeForComparison(b)
+        if (normA == normB || normA.contains(normB)) return a
+        if (normB.contains(normA)) return b
+        if (textsAreSimilar(a, b)) return if (a.length >= b.length) a else b
+        return "$a $b"
+    }
+
+    private fun deduplicateRepeatedText(text: String): String {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return trimmed
+
+        // Split by lines or sentence boundaries and remove duplicate consecutive/repeated segments
+        val parts = trimmed.split(Regex("(?<=[.!?\n؟。！？])\\s+|\\n+"))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        if (parts.size > 1) {
+            val kept = mutableListOf<String>()
+            for (part in parts) {
+                val isDup = kept.any { existing -> textsAreSimilar(existing, part) }
+                if (!isDup) {
+                    kept.add(part)
+                }
+            }
+            return kept.joinToString(" ")
+        }
+
+        // Handle unpunctuated exact/near half-string repetition: "hello world hello world"
+        val words = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.size >= 4 && words.size % 2 == 0) {
+            val half = words.size / 2
+            val firstHalf = words.subList(0, half).joinToString(" ")
+            val secondHalf = words.subList(half, words.size).joinToString(" ")
+            if (textsAreSimilar(firstHalf, secondHalf)) {
+                return firstHalf
+            }
+        }
+        return trimmed
+    }
+
     private fun deduplicateTileBlocks(blocks: List<TranslatedPanelBlock>): List<TranslatedPanelBlock> {
         val result = mutableListOf<TranslatedPanelBlock>()
         for (b in blocks) {
@@ -1067,7 +1135,8 @@ object MangaPanelTranslator {
                 if (ir <= ix || ib <= iy) return@indexOfFirst false
                 val interArea = (ir - ix) * (ib - iy)
                 val minArea = min(existing.width * existing.height, b.width * b.height).coerceAtLeast(1f)
-                interArea / minArea > 0.5f
+                val ratio = interArea / minArea
+                ratio > 0.5f || (ratio > 0.25f && textsAreSimilar(existing.originalText, b.originalText))
             }
             if (dupIdx == -1) {
                 result.add(b)
@@ -1151,15 +1220,15 @@ object MangaPanelTranslator {
                     val overlapY = min(r1.y + r1.height, current.y + current.height) - max(r1.y, current.y)
                     val joinedText = if (isRtlCjk && overlapY > 0f) {
                         if (r1.x >= current.x) {
-                            "${r1.originalText} ${current.originalText}"
+                            mergeTextWithoutDuplication(r1.originalText, current.originalText)
                         } else {
-                            "${current.originalText} ${r1.originalText}"
+                            mergeTextWithoutDuplication(current.originalText, r1.originalText)
                         }
                     } else {
                         if (r1.y <= current.y) {
-                            "${r1.originalText} ${current.originalText}"
+                            mergeTextWithoutDuplication(r1.originalText, current.originalText)
                         } else {
-                            "${current.originalText} ${r1.originalText}"
+                            mergeTextWithoutDuplication(current.originalText, r1.originalText)
                         }
                     }.trim()
                     nextList[idx] = r1.copy(

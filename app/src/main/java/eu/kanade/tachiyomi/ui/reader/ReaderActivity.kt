@@ -949,6 +949,7 @@ class ReaderActivity : BaseActivity() {
                                     subtitlePrefs.subtitleTranslationTargetLang().set(selectedTargetLang)
                                     subtitlePrefs.mangaOcrScript().set(selectedOcrScript.name)
                                     isTranslatingPage = true
+                                    showTranslatePageDialog = false
                                     lifecycleScope.launch {
                                         try {
                                             val client = Injekt.get<NetworkHelper>().client
@@ -960,7 +961,6 @@ class ReaderActivity : BaseActivity() {
                                                 client = client,
                                             )
                                             toast("Translated ${result.blocks.size} text block(s)")
-                                            showTranslatePageDialog = false
                                         } catch (e: Exception) {
                                             toast("Translation failed: ${e.message}")
                                         } finally {
