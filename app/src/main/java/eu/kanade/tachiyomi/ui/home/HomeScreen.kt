@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +21,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar as Material3NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -108,7 +110,7 @@ object HomeScreen : Screen() {
                                 showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
                             }
                             AnimatedVisibility(
-                                visible = bottomNavVisible && tabNavigator.current != navStyle.moreTab,
+                                visible = bottomNavVisible && (floatingBottomBar || tabNavigator.current != navStyle.moreTab),
                                 enter = expandVertically(),
                                 exit = shrinkVertically(),
                             ) {
@@ -120,16 +122,17 @@ object HomeScreen : Screen() {
                                             .padding(horizontal = 16.dp, vertical = 10.dp),
                                     ) {
                                         Surface(
-                                            shape = RoundedCornerShape(28.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
+                                            shape = RoundedCornerShape(36.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
                                             tonalElevation = 6.dp,
-                                            shadowElevation = 10.dp,
+                                            shadowElevation = 12.dp,
                                             border = BorderStroke(
                                                 width = 1.dp,
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
                                             ),
                                         ) {
                                             Material3NavigationBar(
+                                                modifier = Modifier.height(64.dp),
                                                 containerColor = Color.Transparent,
                                                 windowInsets = WindowInsets(0),
                                             ) {
@@ -247,6 +250,11 @@ object HomeScreen : Screen() {
                 )
             },
             alwaysShowLabel = true,
+            colors = NavigationBarItemDefaults.colors(
+                indicatorColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+            ),
         )
     }
 
