@@ -40,8 +40,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
+import okio.buffer
+import okio.source
 import org.json.JSONArray
 import org.json.JSONObject
+import tachiyomi.decoder.ImageDecoder
 import java.io.File
 import java.security.MessageDigest
 import kotlin.math.abs
@@ -428,6 +431,24 @@ object MangaPanelTranslator {
             ?: throw IllegalStateException("Page image is not available yet; please reload the page and try again")
     }
 
+    private fun decodePageBitmap(bytes: ByteArray): Bitmap {
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { return it }
+
+        val decoder = bytes.inputStream().use { stream ->
+            ImageDecoder.newInstance(stream)
+        }
+        if (decoder != null) {
+            try {
+                if (decoder.width > 0 && decoder.height > 0) {
+                    decoder.decode(sampleSize = 1)?.let { return it }
+                }
+            } finally {
+                decoder.recycle()
+            }
+        }
+        throw IllegalStateException("Unable to decode page image")
+    }
+
     suspend fun translatePage(
         context: Context,
         page: ReaderPage,
@@ -440,8 +461,7 @@ object MangaPanelTranslator {
         try {
             val bytes = loadPageBytes(page)
 
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                ?: throw IllegalStateException("Unable to decode page image")
+            val bitmap = decodePageBitmap(bytes)
 
             val imgW = bitmap.width
             val imgH = bitmap.height
