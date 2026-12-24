@@ -843,6 +843,7 @@
     <string name="zenyomi_pause">إيقاف مؤقت</string>
     <string name="zenyomi_resume">استئناف</string>
     <string name="zenyomi_action_translate_chapter">ترجمة الفصل</string>
+    <string name="zenyomi_action_retranslate_chapter">إعادة ترجمة الفصل</string>
     <string name="zenyomi_action_delete_translation">حذف الترجمة</string>
     <string name="zenyomi_action_translate_downloaded">ترجمة الفصول المنزّلة</string>
     <string name="zenyomi_action_cancel_translation">إلغاء ترجمة الفصل</string>

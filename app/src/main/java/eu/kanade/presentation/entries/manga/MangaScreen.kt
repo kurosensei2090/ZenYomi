@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
@@ -70,6 +71,7 @@ import eu.kanade.tachiyomi.ui.browse.manga.extension.details.MangaSourcePreferen
 import eu.kanade.tachiyomi.ui.entries.manga.ChapterList
 import eu.kanade.tachiyomi.ui.entries.manga.MangaScreenModel
 import eu.kanade.tachiyomi.ui.reader.translator.ChapterTranslationState
+import eu.kanade.tachiyomi.ui.reader.translator.ChapterTranslationStats
 import eu.kanade.tachiyomi.ui.reader.translator.MangaPanelTranslator
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import tachiyomi.domain.entries.manga.model.Manga
@@ -285,7 +287,12 @@ private fun MangaScreenSmallImpl(
     onDeleteAllTranslationsClicked: (() -> Unit)? = null,
 ) {
     val chapterListState = rememberLazyListState()
+    val context = LocalContext.current
     val chapterTranslationState by MangaPanelTranslator.chapterTranslationState.collectAsState()
+    val chapterStatsMap by MangaPanelTranslator.chapterStatsMap.collectAsState()
+    LaunchedEffect(state.processedChapters) {
+        MangaPanelTranslator.preloadChapterStats(context, state.processedChapters.map { it.chapter.id })
+    }
     val hasDownloadedChapters = remember(state.processedChapters) {
         state.processedChapters.fastAny { it.downloadState == MangaDownload.State.DOWNLOADED }
     }
@@ -489,6 +496,7 @@ private fun MangaScreenSmallImpl(
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
                         chapterTranslationState = chapterTranslationState,
+                        chapterStatsMap = chapterStatsMap,
                     )
                 }
             }
@@ -550,7 +558,12 @@ fun MangaScreenLargeImpl(
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
+    val context = LocalContext.current
     val chapterTranslationState by MangaPanelTranslator.chapterTranslationState.collectAsState()
+    val chapterStatsMap by MangaPanelTranslator.chapterStatsMap.collectAsState()
+    LaunchedEffect(state.processedChapters) {
+        MangaPanelTranslator.preloadChapterStats(context, state.processedChapters.map { it.chapter.id })
+    }
     val hasDownloadedChapters = remember(state.processedChapters) {
         state.processedChapters.fastAny { it.downloadState == MangaDownload.State.DOWNLOADED }
     }
@@ -748,6 +761,7 @@ fun MangaScreenLargeImpl(
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
                                 chapterTranslationState = chapterTranslationState,
+                                chapterStatsMap = chapterStatsMap,
                             )
                         }
                     }
@@ -811,6 +825,7 @@ private fun LazyListScope.sharedChapterItems(
     onChapterSelected: (ChapterList.Item, Boolean, Boolean, Boolean) -> Unit,
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
     chapterTranslationState: ChapterTranslationState? = null,
+    chapterStatsMap: Map<Long, ChapterTranslationStats> = emptyMap(),
 ) {
     items(
         items = chapters,
@@ -887,6 +902,7 @@ private fun LazyListScope.sharedChapterItems(
                             MangaPanelTranslator.pauseChapterTranslation()
                         }
                     },
+                    translatedStats = chapterStatsMap[item.chapter.id],
                 )
             }
         }

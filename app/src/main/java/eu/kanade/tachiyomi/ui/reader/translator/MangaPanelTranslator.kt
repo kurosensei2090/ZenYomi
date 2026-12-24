@@ -121,10 +121,25 @@ data class ChapterTranslationTask(
     val onFinished: () -> Unit = {},
 )
 
+data class ChapterTranslationStats(
+    val translatedCount: Int,
+    val totalPages: Int,
+) {
+    val percent: Int
+        get() = when {
+            totalPages > 0 -> ((translatedCount * 100f) / totalPages).toInt().coerceIn(0, 100)
+            translatedCount > 0 -> 100
+            else -> 0
+        }
+}
+
 object MangaPanelTranslator {
 
     private val _translationsState = MutableStateFlow<Map<String, PageTranslationResult>>(emptyMap())
     val translationsState: StateFlow<Map<String, PageTranslationResult>> = _translationsState.asStateFlow()
+
+    private val _chapterStatsMap = MutableStateFlow<Map<Long, ChapterTranslationStats>>(emptyMap())
+    val chapterStatsMap: StateFlow<Map<Long, ChapterTranslationStats>> = _chapterStatsMap.asStateFlow()
 
     private val _overlayVisible = MutableStateFlow(true)
     val overlayVisible: StateFlow<Boolean> = _overlayVisible.asStateFlow()
@@ -216,12 +231,81 @@ object MangaPanelTranslator {
         _translationsState.update { map ->
             map.filterKeys { !it.startsWith(prefix) }
         }
+        _chapterStatsMap.update { it - chapterId }
+        chapterMetaFile(context, chapterId).delete()
         val dir = File(context.cacheDir, "manga_panel_translations")
         if (dir.exists()) {
             dir.listFiles()?.forEach { file ->
                 if (file.name.startsWith(prefix)) {
                     file.delete()
                 }
+            }
+        }
+    }
+
+    fun preloadChapterStats(context: Context, chapterIds: Collection<Long>) {
+        if (chapterIds.isEmpty()) return
+        val updates = mutableMapOf<Long, ChapterTranslationStats>()
+        for (id in chapterIds) {
+            if (_chapterStatsMap.value.containsKey(id)) continue
+            readChapterStatsFromDisk(context, id)?.let { stats ->
+                updates[id] = stats
+            }
+        }
+        if (updates.isNotEmpty()) {
+            _chapterStatsMap.update { it + updates }
+        }
+    }
+
+    private fun chapterMetaFile(context: Context, chapterId: Long): File {
+        val dir = File(context.filesDir, "translated_manga").apply { mkdirs() }
+        return File(dir, "chapter_meta_$chapterId.json")
+    }
+
+    private fun readChapterStatsFromDisk(context: Context, chapterId: Long): ChapterTranslationStats? {
+        val file = chapterMetaFile(context, chapterId)
+        if (!file.exists()) return null
+        return runCatching {
+            val obj = JSONObject(file.readText())
+            val total = obj.optInt("totalPages", 0)
+            val pagesArr = obj.optJSONArray("translatedPages") ?: JSONArray()
+            if (pagesArr.length() == 0) return null
+            ChapterTranslationStats(translatedCount = pagesArr.length(), totalPages = total)
+        }.getOrNull()
+    }
+
+    private fun updateChapterMeta(
+        context: Context,
+        chapterId: Long,
+        pageIndex: Int? = null,
+        totalPages: Int? = null,
+    ) {
+        if (chapterId <= 0L) return
+        runCatching {
+            val file = chapterMetaFile(context, chapterId)
+            val existingObj = if (file.exists()) runCatching { JSONObject(file.readText()) }.getOrNull() else null
+            val existingTotal = existingObj?.optInt("totalPages", 0) ?: 0
+            val resolvedTotal = totalPages?.takeIf { it > 0 } ?: existingTotal
+            val pageSet = mutableSetOf<Int>()
+            val arr = existingObj?.optJSONArray("translatedPages")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    pageSet.add(arr.optInt(i))
+                }
+            }
+            if (pageIndex != null && pageIndex >= 0) {
+                pageSet.add(pageIndex)
+            }
+            val newArr = JSONArray()
+            pageSet.sorted().forEach { newArr.put(it) }
+            val outObj = JSONObject().apply {
+                put("totalPages", resolvedTotal)
+                put("translatedPages", newArr)
+            }
+            file.writeText(outObj.toString())
+            if (pageSet.isNotEmpty()) {
+                val stats = ChapterTranslationStats(translatedCount = pageSet.size, totalPages = resolvedTotal)
+                _chapterStatsMap.update { it + (chapterId to stats) }
             }
         }
     }
@@ -395,6 +479,7 @@ object MangaPanelTranslator {
                             continue
                         }
                         val total = pages.size
+                        updateChapterMeta(appContext, task.chapterId, totalPages = total)
                         var done = 0
                         var translatedCount = 0
                         val initialState = ChapterTranslationState(
@@ -1295,6 +1380,14 @@ object MangaPanelTranslator {
                 put("blocks", arr)
             }
             cacheFile(context, key).writeText(root.toString())
+            val parts = key.split('_')
+            if (parts.size == 2) {
+                val chId = parts[0].toLongOrNull()
+                val pIdx = parts[1].toIntOrNull()
+                if (chId != null && pIdx != null) {
+                    updateChapterMeta(context, chId, pageIndex = pIdx)
+                }
+            }
         }
     }
 

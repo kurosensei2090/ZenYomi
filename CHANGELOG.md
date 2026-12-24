@@ -4,6 +4,19 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ---
 
+## [v1.1.2] - 2026-12-24
+
+### 🌟 Overview of Release 1.1.2 (Build 181)
+ZenYomi v1.1.2 adds persistent per-chapter translation badges (`文A %`) on manga chapter rows, switches the downloaded chapter menu to **Re-translate chapter** (`إعادة ترجمة الفصل` in Arabic) when translations already exist, and tracks per-chapter translation percentage (#103, Build 181).
+
+### 🎨 New Features & Changes
+- **Chapter Translation Badge, Percentage & Re-translate Menu (Issue #103, Build 181)**:
+  - Added persistent `ChapterTranslationStats` tracking (`chapter_meta_<id>.json` + `chapterStatsMap`) in `MangaPanelTranslator`.
+  - Added a `文A <percent>%` pill badge on translated chapter rows (`MangaChapterListItem`) to clearly distinguish translated chapters from plain downloaded chapters and show partial vs. 100% progress.
+  - Updated `ChapterDownloadIndicator` to display **Re-translate chapter** (`إعادة ترجمة الفصل`) instead of **Translate chapter** when translations are already cached, and show **Export translated CBZ** / **Delete translation** for translated chapters.
+
+---
+
 ## [v1.1.1] - 2026-12-22
 
 ### 🌟 Overview of Release 1.1.1 (Builds 161 – 180)

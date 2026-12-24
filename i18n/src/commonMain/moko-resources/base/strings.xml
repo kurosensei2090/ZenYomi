@@ -1027,6 +1027,7 @@
     <string name="zenyomi_pause">Pause</string>
     <string name="zenyomi_resume">Resume</string>
     <string name="zenyomi_action_translate_chapter">Translate chapter</string>
+    <string name="zenyomi_action_retranslate_chapter">Re-translate chapter</string>
     <string name="zenyomi_action_delete_translation">Delete translation</string>
     <string name="zenyomi_action_translate_downloaded">Translate downloaded chapters</string>
     <string name="zenyomi_action_cancel_translation">Cancel chapter translation</string>

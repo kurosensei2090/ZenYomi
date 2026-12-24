@@ -56,6 +56,7 @@ fun ChapterDownloadIndicator(
     downloadProgressProvider: () -> Int,
     onClick: (ChapterDownloadAction) -> Unit,
     modifier: Modifier = Modifier,
+    hasTranslation: Boolean = false,
 ) {
     when (val downloadState = downloadStateProvider()) {
         MangaDownload.State.NOT_DOWNLOADED -> NotDownloadedIndicator(
@@ -73,6 +74,7 @@ fun ChapterDownloadIndicator(
         MangaDownload.State.DOWNLOADED -> DownloadedIndicator(
             enabled = enabled,
             modifier = modifier,
+            hasTranslation = hasTranslation,
             onClick = onClick,
         )
         MangaDownload.State.ERROR -> ErrorIndicator(
@@ -194,6 +196,7 @@ private fun DownloadingIndicator(
 private fun DownloadedIndicator(
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    hasTranslation: Boolean = false,
     onClick: (ChapterDownloadAction) -> Unit,
 ) {
     var isMenuExpanded by remember { mutableStateOf(false) }
@@ -216,26 +219,38 @@ private fun DownloadedIndicator(
         )
         DropdownMenu(expanded = isMenuExpanded, onDismissRequest = { isMenuExpanded = false }) {
             DropdownMenuItem(
-                text = { Text(text = stringResource(MR.strings.zenyomi_action_translate_chapter)) },
+                text = {
+                    Text(
+                        text = stringResource(
+                            if (hasTranslation) {
+                                MR.strings.zenyomi_action_retranslate_chapter
+                            } else {
+                                MR.strings.zenyomi_action_translate_chapter
+                            },
+                        ),
+                    )
+                },
                 onClick = {
                     onClick(ChapterDownloadAction.TRANSLATE)
                     isMenuExpanded = false
                 },
             )
-            DropdownMenuItem(
-                text = { Text(text = "Export translated CBZ") },
-                onClick = {
-                    onClick(ChapterDownloadAction.EXPORT_TRANSLATED_CBZ)
-                    isMenuExpanded = false
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(text = stringResource(MR.strings.zenyomi_action_delete_translation)) },
-                onClick = {
-                    onClick(ChapterDownloadAction.DELETE_TRANSLATION)
-                    isMenuExpanded = false
-                },
-            )
+            if (hasTranslation) {
+                DropdownMenuItem(
+                    text = { Text(text = "Export translated CBZ") },
+                    onClick = {
+                        onClick(ChapterDownloadAction.EXPORT_TRANSLATED_CBZ)
+                        isMenuExpanded = false
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(MR.strings.zenyomi_action_delete_translation)) },
+                    onClick = {
+                        onClick(ChapterDownloadAction.DELETE_TRANSLATION)
+                        isMenuExpanded = false
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(text = stringResource(MR.strings.action_delete)) },
                 onClick = {
