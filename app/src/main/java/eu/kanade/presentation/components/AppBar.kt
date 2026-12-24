@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -395,50 +396,75 @@ fun SearchToolbar(
         },
         navigateUp = if (searchQuery == null) navigateUp else onClickCloseSearch,
         actions = {
+            val isDark = isSystemInDarkTheme()
+            val searchPillColor = if (isDark) {
+                Color(0xFF1C1C1E).copy(alpha = 0.72f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
+            }
+            val searchPillBorder = if (isDark) {
+                Color.White.copy(alpha = 0.14f)
+            } else {
+                Color.Black.copy(alpha = 0.10f)
+            }
             key("search") {
                 val onClick = { onChangeSearchQuery("") }
 
                 if (!searchEnabled) {
                     // Don't show search action
                 } else if (searchQuery == null) {
-                    TooltipBox(
-                        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                        tooltip = {
-                            PlainTooltip {
-                                Text(stringResource(MR.strings.action_search))
-                            }
-                        },
-                        state = rememberTooltipState(),
+                    Surface(
+                        shape = CircleShape,
+                        color = searchPillColor,
+                        border = BorderStroke(1.dp, searchPillBorder),
+                        modifier = Modifier.padding(end = 6.dp),
                     ) {
-                        IconButton(
-                            onClick = onClick,
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text(stringResource(MR.strings.action_search))
+                                }
+                            },
+                            state = rememberTooltipState(),
                         ) {
-                            Icon(
-                                Icons.Outlined.Search,
-                                contentDescription = stringResource(MR.strings.action_search),
-                            )
+                            IconButton(
+                                onClick = onClick,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Search,
+                                    contentDescription = stringResource(MR.strings.action_search),
+                                )
+                            }
                         }
                     }
                 } else if (searchQuery.isNotEmpty()) {
-                    TooltipBox(
-                        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                        tooltip = {
-                            PlainTooltip {
-                                Text(stringResource(MR.strings.action_reset))
-                            }
-                        },
-                        state = rememberTooltipState(),
+                    Surface(
+                        shape = CircleShape,
+                        color = searchPillColor,
+                        border = BorderStroke(1.dp, searchPillBorder),
+                        modifier = Modifier.padding(end = 6.dp),
                     ) {
-                        IconButton(
-                            onClick = {
-                                onClick()
-                                focusRequester.requestFocus()
+                        TooltipBox(
+                            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                            tooltip = {
+                                PlainTooltip {
+                                    Text(stringResource(MR.strings.action_reset))
+                                }
                             },
+                            state = rememberTooltipState(),
                         ) {
-                            Icon(
-                                Icons.Outlined.Close,
-                                contentDescription = stringResource(MR.strings.action_reset),
-                            )
+                            IconButton(
+                                onClick = {
+                                    onClick()
+                                    focusRequester.requestFocus()
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Close,
+                                    contentDescription = stringResource(MR.strings.action_reset),
+                                )
+                            }
                         }
                     }
                 }

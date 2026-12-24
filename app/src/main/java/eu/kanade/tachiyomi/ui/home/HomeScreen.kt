@@ -154,12 +154,12 @@ object HomeScreen : Screen() {
                         if (!isTabletUi() && floatingBottomBar) {
                             val isDark = isSystemInDarkTheme()
                             val glassColor = if (isDark) {
-                                Color(0xFF161618).copy(alpha = 0.62f)
+                                Color(0xFF1C1C1E).copy(alpha = 0.84f)
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
                             }
                             val glassBorder = if (isDark) {
-                                Color.White.copy(alpha = 0.14f)
+                                Color.White.copy(alpha = 0.16f)
                             } else {
                                 Color.Black.copy(alpha = 0.10f)
                             }
@@ -173,13 +173,13 @@ object HomeScreen : Screen() {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .navigationBarsPadding()
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(36.dp),
                                         color = glassColor,
                                         tonalElevation = 0.dp,
-                                        shadowElevation = 10.dp,
+                                        shadowElevation = 12.dp,
                                         border = BorderStroke(
                                             width = 1.dp,
                                             color = glassBorder,
@@ -188,7 +188,7 @@ object HomeScreen : Screen() {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             navStyle.tabs.fastForEach {
@@ -292,7 +292,7 @@ object HomeScreen : Screen() {
             },
         ) {
             Column(
-                modifier = Modifier.padding(vertical = 5.dp, horizontal = 2.dp),
+                modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 CompositionLocalProvider(LocalContentColor provides tint) {

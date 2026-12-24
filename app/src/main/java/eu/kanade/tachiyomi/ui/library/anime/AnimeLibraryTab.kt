@@ -5,10 +5,19 @@ import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.CollectionsBookmark
@@ -16,15 +25,18 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.presentation.components.LocalFloatingBottomBarPadding
 import eu.kanade.presentation.home.discover.AnimeDiscoverContent
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
@@ -91,6 +103,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.plus
 import tachiyomi.source.local.entries.anime.isLocal
 import uy.kohesive.injekt.injectLazy
 
@@ -224,46 +237,67 @@ data object AnimeLibraryTab : Tab {
                     )
 
                     if (showAnimeHome && activeSearchQuery == null && state.selection.isEmpty()) {
-                        PrimaryTabRow(
-                            selectedTabIndex = if (effectiveMode == "DISCOVER") 0 else 1,
-                            modifier = Modifier.fillMaxWidth(),
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                         ) {
-                            Tab(
-                                selected = effectiveMode == "DISCOVER",
-                                onClick = { currentMode = "DISCOVER" },
-                                text = {
-                                    Text(
-                                        text = stringResource(AYMR.strings.tab_discover),
-                                        fontWeight = if (effectiveMode == "DISCOVER") FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Explore,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Tab(
-                                selected = effectiveMode == "LIBRARY",
-                                onClick = { currentMode = "LIBRARY" },
-                                text = {
-                                    Text(
-                                        text = stringResource(AYMR.strings.tab_library),
-                                        fontWeight = if (effectiveMode == "LIBRARY") FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.CollectionsBookmark,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
+                            ) {
+                                val tabs = listOf(
+                                    Triple("DISCOVER", AYMR.strings.tab_discover, Icons.Outlined.Explore),
+                                    Triple("LIBRARY", AYMR.strings.tab_library, Icons.Outlined.CollectionsBookmark),
+                                )
+                                tabs.forEach { (mode, titleRes, icon) ->
+                                    val selected = effectiveMode == mode
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .clickable { currentMode = mode },
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = if (selected) {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = stringResource(titleRes),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -283,7 +317,8 @@ data object AnimeLibraryTab : Tab {
                 }
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        ) { contentPadding ->
+        ) { rawContentPadding ->
+            val contentPadding = rawContentPadding + PaddingValues(bottom = LocalFloatingBottomBarPadding.current)
             when {
                 isDiscover && discoverState != null && discoverScreenModel != null -> {
                     AnimeDiscoverContent(

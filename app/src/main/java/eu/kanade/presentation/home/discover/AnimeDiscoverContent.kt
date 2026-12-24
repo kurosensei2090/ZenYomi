@@ -1,7 +1,9 @@
 package eu.kanade.presentation.home.discover
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -318,17 +321,26 @@ fun AnimeDiscoverContent(
             }
         }
 
-        // Floating Source Switcher Button (CloudStream style pill button)
+        // Floating Source Switcher Button (Liquid Glass pill button)
         if (state.sources.isNotEmpty()) {
+            val isDark = isSystemInDarkTheme()
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceColorAtElevation(8.dp),
-                tonalElevation = 8.dp,
-                shadowElevation = 8.dp,
+                color = if (isDark) {
+                    Color(0xFF1C1C1E).copy(alpha = 0.84f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
+                },
+                tonalElevation = 0.dp,
+                shadowElevation = 10.dp,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f),
+                ),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(contentPadding)
-                    .padding(start = 16.dp, bottom = 16.dp)
+                    .padding(start = 16.dp, bottom = 12.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .clickable { showSourceSheet = true },
             ) {
