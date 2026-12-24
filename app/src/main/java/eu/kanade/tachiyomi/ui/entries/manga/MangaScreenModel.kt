@@ -760,7 +760,19 @@ class MangaScreenModel(
                     ?: return
                 translateDownloadedChapter(chapter)
             }
+            ChapterDownloadAction.DELETE_TRANSLATION -> {
+                val chapter = items.firstOrNull()?.chapter ?: return
+                MangaPanelTranslator.clearChapterTranslationsById(context, chapter.id)
+                context.toast("Deleted chapter translation")
+            }
         }
+    }
+
+    fun deleteAllMangaTranslations() {
+        val state = successState ?: return
+        val ids = state.chapters.map { it.chapter.id }
+        MangaPanelTranslator.clearChaptersTranslationsByIds(context, ids)
+        context.toast("Deleted all chapter translations")
     }
 
     private fun translateDownloadedChapter(chapter: Chapter) {
@@ -970,6 +982,7 @@ class MangaScreenModel(
                         state.manga,
                         state.source,
                     )
+                    MangaPanelTranslator.clearChaptersTranslationsByIds(context, chapters.map { it.id })
                 }
             } catch (e: Throwable) {
                 logcat(LogPriority.ERROR, e)

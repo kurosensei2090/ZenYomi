@@ -58,6 +58,7 @@ class SubtitlePreferences(
     fun subtitlesSecondaryDelay() = preferenceStore.getInt("pref_subtitles_secondary_delay", 0)
 
     fun mangaAutoTranslate() = preferenceStore.getBoolean("pref_manga_auto_translate", false)
+    fun mangaAutoTranslateDownloads() = preferenceStore.getBoolean("pref_manga_auto_translate_downloads", false)
     fun mangaOcrScript() = preferenceStore.getString("pref_manga_ocr_script", "AUTO")
     fun mangaOverlayTheme() = preferenceStore.getString("pref_manga_overlay_theme", "light")
     fun mangaOverlayAlpha() = preferenceStore.getInt("pref_manga_overlay_alpha", 255)

@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob
+import eu.kanade.tachiyomi.ui.reader.translator.MangaPanelTranslator
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.mutate
@@ -176,6 +177,10 @@ class MangaUpdatesScreenModel(
                     deleteChapters(items)
                 }
                 ChapterDownloadAction.TRANSLATE -> Unit
+                ChapterDownloadAction.DELETE_TRANSLATION -> {
+                    val chapterId = items.firstOrNull()?.update?.chapterId ?: return@launch
+                    MangaPanelTranslator.clearChapterTranslationsById(Injekt.get<Application>(), chapterId)
+                }
             }
             toggleAllSelection(false)
         }
@@ -255,6 +260,10 @@ class MangaUpdatesScreenModel(
                     val source = sourceManager.get(manga.source) ?: return@forEach
                     val chapters = updates.mapNotNull { getChapter.await(it.update.chapterId) }
                     downloadManager.deleteChapters(chapters, manga, source)
+                    MangaPanelTranslator.clearChaptersTranslationsByIds(
+                        Injekt.get<Application>(),
+                        chapters.map { it.id },
+                    )
                 }
         }
         toggleAllSelection(false)

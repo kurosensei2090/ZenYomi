@@ -5,15 +5,23 @@ import aniyomi.util.DataSaver
 import aniyomi.util.DataSaver.Companion.getImage
 import com.hippo.unifile.UniFile
 import eu.kanade.domain.entries.manga.model.getComicInfo
+import eu.kanade.domain.items.chapter.model.toDbChapter
 import eu.kanade.domain.items.chapter.model.toSChapter
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.UnmeteredSource
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
+import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.ui.reader.translator.ChapterTranslationTask
+import eu.kanade.tachiyomi.ui.reader.translator.MangaPanelTranslator
+import eu.kanade.tachiyomi.ui.reader.translator.OcrScript
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.DiskUtil.NOMEDIA_FILE
 import eu.kanade.tachiyomi.util.storage.saveTo
@@ -259,6 +267,7 @@ class MangaDownloader(
             // Remove successful download from queue
             if (download.status == MangaDownload.State.DOWNLOADED) {
                 removeFromQueue(download)
+                autoTranslateDownloadedChapterIfEnabled(download)
             }
             if (areAllDownloadsFinished()) {
                 stop()
@@ -269,6 +278,47 @@ class MangaDownloader(
             notifier.onError(e.message)
             stop()
         }
+    }
+
+    private fun autoTranslateDownloadedChapterIfEnabled(download: MangaDownload) {
+        val subtitlePrefs = uy.kohesive.injekt.Injekt.get<SubtitlePreferences>()
+        if (!subtitlePrefs.mangaAutoTranslateDownloads().get()) return
+        val script = OcrScript.entries.firstOrNull {
+            it.name == subtitlePrefs.mangaOcrScript().get()
+        } ?: OcrScript.AUTO
+        val targetLang = subtitlePrefs.subtitleTranslationTargetLang().get()
+        val client = uy.kohesive.injekt.Injekt.get<NetworkHelper>().client
+        val downloadManager = uy.kohesive.injekt.Injekt.get<MangaDownloadManager>()
+
+        var activeLoader: DownloadPageLoader? = null
+        val task = ChapterTranslationTask(
+            chapterId = download.chapter.id,
+            chapterName = download.chapter.name,
+            loadPages = {
+                val readerChapter = ReaderChapter(download.chapter.toDbChapter())
+                val loader = DownloadPageLoader(
+                    chapter = readerChapter,
+                    manga = download.manga,
+                    source = download.source,
+                    downloadManager = downloadManager,
+                    downloadProvider = provider,
+                ).also { activeLoader = it }
+                val pages = loader.getPages()
+                pages.forEach { it.chapter = readerChapter }
+                pages
+            },
+            onFinished = {
+                activeLoader?.recycle()
+                activeLoader = null
+            },
+        )
+        MangaPanelTranslator.enqueueChapterTranslation(
+            context = context,
+            task = task,
+            script = script,
+            targetLang = targetLang,
+            client = client,
+        )
     }
 
     /**

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FileDownloadOff
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RemoveDone
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.CircularProgressIndicator
@@ -216,8 +217,8 @@ fun MangaChapterListItem(
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Icon(
-                        imageVector = Icons.Outlined.Translate,
-                        contentDescription = null,
+                        imageVector = if (isTranslationPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Translate,
+                        contentDescription = if (isTranslationPaused) "Paused (tap to resume)" else "Translating (tap to pause)",
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )

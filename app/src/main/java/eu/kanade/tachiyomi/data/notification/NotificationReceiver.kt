@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.ui.player.PlayerActivity
 import eu.kanade.tachiyomi.ui.player.settings.PlayerEngine
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.ui.reader.translator.MangaPanelTranslator
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.getParcelableExtraCompat
 import eu.kanade.tachiyomi.util.system.notificationManager
@@ -82,6 +83,9 @@ class NotificationReceiver : BroadcastReceiver() {
             ACTION_PAUSE_ANIME_DOWNLOADS -> animeDownloadManager.pauseDownloads()
             // Clear the download queue
             ACTION_CLEAR_ANIME_DOWNLOADS -> animeDownloadManager.clearQueue()
+            ACTION_PAUSE_TRANSLATION -> MangaPanelTranslator.pauseChapterTranslation(context)
+            ACTION_RESUME_TRANSLATION -> MangaPanelTranslator.resumeChapterTranslation(context)
+            ACTION_CANCEL_TRANSLATION -> MangaPanelTranslator.cancelChapterTranslation(context)
             // Launch share activity and dismiss notification
             ACTION_SHARE_IMAGE ->
                 shareImage(
@@ -417,6 +421,10 @@ class NotificationReceiver : BroadcastReceiver() {
         private const val ACTION_PAUSE_ANIME_DOWNLOADS = "$ID.$NAME.ACTION_PAUSE_ANIME_DOWNLOADS"
         private const val ACTION_CLEAR_ANIME_DOWNLOADS = "$ID.$NAME.ACTION_CLEAR_ANIME_DOWNLOADS"
 
+        private const val ACTION_PAUSE_TRANSLATION = "$ID.$NAME.ACTION_PAUSE_TRANSLATION"
+        private const val ACTION_RESUME_TRANSLATION = "$ID.$NAME.ACTION_RESUME_TRANSLATION"
+        private const val ACTION_CANCEL_TRANSLATION = "$ID.$NAME.ACTION_CANCEL_TRANSLATION"
+
         private const val ACTION_DISMISS_NOTIFICATION = "$ID.$NAME.ACTION_DISMISS_NOTIFICATION"
 
         private const val EXTRA_URI = "$ID.$NAME.URI"
@@ -471,6 +479,42 @@ class NotificationReceiver : BroadcastReceiver() {
         internal fun clearDownloadsPendingBroadcast(context: Context): PendingIntent {
             val intent = Intent(context, NotificationReceiver::class.java).apply {
                 action = ACTION_CLEAR_DOWNLOADS
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                0,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
+        internal fun pauseTranslationPendingBroadcast(context: Context): PendingIntent {
+            val intent = Intent(context, NotificationReceiver::class.java).apply {
+                action = ACTION_PAUSE_TRANSLATION
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                0,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
+        internal fun resumeTranslationPendingBroadcast(context: Context): PendingIntent {
+            val intent = Intent(context, NotificationReceiver::class.java).apply {
+                action = ACTION_RESUME_TRANSLATION
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                0,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
+        internal fun cancelTranslationPendingBroadcast(context: Context): PendingIntent {
+            val intent = Intent(context, NotificationReceiver::class.java).apply {
+                action = ACTION_CANCEL_TRANSLATION
             }
             return PendingIntent.getBroadcast(
                 context,

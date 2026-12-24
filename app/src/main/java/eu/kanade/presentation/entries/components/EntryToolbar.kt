@@ -52,6 +52,7 @@ fun EntryToolbar(
     modifier: Modifier = Modifier,
     onClickTranslateDownloaded: (() -> Unit)? = null,
     onClickCancelTranslation: (() -> Unit)? = null,
+    onClickDeleteAllTranslations: (() -> Unit)? = null,
 ) {
     val isActionMode = actionModeCounter > 0
     AppBar(
@@ -168,6 +169,14 @@ fun EntryToolbar(
                             AppBar.OverflowAction(
                                 title = "Cancel chapter translation",
                                 onClick = onClickCancelTranslation,
+                            ),
+                        )
+                    }
+                    if (onClickDeleteAllTranslations != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = "Delete all translations",
+                                onClick = onClickDeleteAllTranslations,
                             ),
                         )
                     }

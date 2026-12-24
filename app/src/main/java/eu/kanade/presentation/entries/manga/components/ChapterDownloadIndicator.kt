@@ -45,6 +45,7 @@ enum class ChapterDownloadAction {
     CANCEL,
     DELETE,
     TRANSLATE,
+    DELETE_TRANSLATION,
 }
 
 @Composable
@@ -217,6 +218,13 @@ private fun DownloadedIndicator(
                 text = { Text(text = "Translate chapter") },
                 onClick = {
                     onClick(ChapterDownloadAction.TRANSLATE)
+                    isMenuExpanded = false
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(text = "Delete translation") },
+                onClick = {
+                    onClick(ChapterDownloadAction.DELETE_TRANSLATION)
                     isMenuExpanded = false
                 },
             )

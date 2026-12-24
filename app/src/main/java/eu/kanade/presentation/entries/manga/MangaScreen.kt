@@ -137,6 +137,7 @@ fun MangaScreen(
     onInvertSelection: () -> Unit,
     onTranslateDownloadedClicked: (() -> Unit)? = null,
     onCancelTranslationClicked: (() -> Unit)? = null,
+    onDeleteAllTranslationsClicked: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val onCopyTagToClipboard: (tag: String) -> Unit = {
@@ -187,6 +188,7 @@ fun MangaScreen(
             onSettingsClicked = onSettingsClicked,
             onTranslateDownloadedClicked = onTranslateDownloadedClicked,
             onCancelTranslationClicked = onCancelTranslationClicked,
+            onDeleteAllTranslationsClicked = onDeleteAllTranslationsClicked,
         )
     } else {
         MangaScreenLargeImpl(
@@ -225,6 +227,7 @@ fun MangaScreen(
             onSettingsClicked = onSettingsClicked,
             onTranslateDownloadedClicked = onTranslateDownloadedClicked,
             onCancelTranslationClicked = onCancelTranslationClicked,
+            onDeleteAllTranslationsClicked = onDeleteAllTranslationsClicked,
         )
     }
 }
@@ -279,6 +282,7 @@ private fun MangaScreenSmallImpl(
     onInvertSelection: () -> Unit,
     onTranslateDownloadedClicked: (() -> Unit)? = null,
     onCancelTranslationClicked: (() -> Unit)? = null,
+    onDeleteAllTranslationsClicked: (() -> Unit)? = null,
 ) {
     val chapterListState = rememberLazyListState()
     val chapterTranslationState by MangaPanelTranslator.chapterTranslationState.collectAsState()
@@ -346,6 +350,7 @@ private fun MangaScreenSmallImpl(
                 onClickCancelTranslation = onCancelTranslationClicked.takeIf {
                     chapterTranslationState != null
                 },
+                onClickDeleteAllTranslations = onDeleteAllTranslationsClicked,
             )
         },
         bottomBar = {
@@ -541,6 +546,7 @@ fun MangaScreenLargeImpl(
     onInvertSelection: () -> Unit,
     onTranslateDownloadedClicked: (() -> Unit)? = null,
     onCancelTranslationClicked: (() -> Unit)? = null,
+    onDeleteAllTranslationsClicked: (() -> Unit)? = null,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
@@ -601,6 +607,7 @@ fun MangaScreenLargeImpl(
                 onClickCancelTranslation = onCancelTranslationClicked.takeIf {
                     chapterTranslationState != null
                 },
+                onClickDeleteAllTranslations = onDeleteAllTranslationsClicked,
             )
         },
         bottomBar = {

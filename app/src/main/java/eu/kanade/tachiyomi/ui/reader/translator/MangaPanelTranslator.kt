@@ -15,6 +15,7 @@ import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
@@ -22,6 +23,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +122,9 @@ object MangaPanelTranslator {
     private var chapterJob: Job? = null
     @Volatile
     private var chapterPaused = false
+    @Volatile
+    private var lastAppContext: Context? = null
+    private val pendingAutoTasks = mutableListOf<ChapterTranslationTask>()
 
     fun setOverlayVisible(visible: Boolean) {
         _overlayVisible.value = visible
@@ -180,6 +185,25 @@ object MangaPanelTranslator {
         keys.forEach { cacheFile(context, it).delete() }
     }
 
+    fun clearChapterTranslationsById(context: Context, chapterId: Long) {
+        val prefix = "${chapterId}_"
+        _translationsState.update { map ->
+            map.filterKeys { !it.startsWith(prefix) }
+        }
+        val dir = File(context.cacheDir, "manga_panel_translations")
+        if (dir.exists()) {
+            dir.listFiles()?.forEach { file ->
+                if (file.name.startsWith(prefix)) {
+                    file.delete()
+                }
+            }
+        }
+    }
+
+    fun clearChaptersTranslationsByIds(context: Context, chapterIds: Collection<Long>) {
+        chapterIds.forEach { clearChapterTranslationsById(context, it) }
+    }
+
     private fun updateTranslationNotification(
         context: Context,
         state: ChapterTranslationState,
@@ -200,6 +224,24 @@ object MangaPanelTranslator {
             setOngoing(true)
             setOnlyAlertOnce(true)
             setSilent(true)
+            if (state.isPaused) {
+                addAction(
+                    android.R.drawable.ic_media_play,
+                    "Resume",
+                    NotificationReceiver.resumeTranslationPendingBroadcast(context),
+                )
+            } else {
+                addAction(
+                    android.R.drawable.ic_media_pause,
+                    "Pause",
+                    NotificationReceiver.pauseTranslationPendingBroadcast(context),
+                )
+            }
+            addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Cancel",
+                NotificationReceiver.cancelTranslationPendingBroadcast(context),
+            )
         }.build()
         runCatching { context.notify(Notifications.ID_TRANSLATE_CHAPTER_PROGRESS, notification) }
     }
@@ -252,6 +294,36 @@ object MangaPanelTranslator {
         )
     }
 
+    fun enqueueChapterTranslation(
+        context: Context,
+        task: ChapterTranslationTask,
+        script: OcrScript,
+        targetLang: String,
+        client: OkHttpClient,
+    ) {
+        val shouldStart = synchronized(pendingAutoTasks) {
+            if (chapterJob?.isActive == true) {
+                if (pendingAutoTasks.none { it.chapterId == task.chapterId } &&
+                    _chapterTranslationState.value?.chapterId != task.chapterId
+                ) {
+                    pendingAutoTasks.add(task)
+                }
+                false
+            } else {
+                true
+            }
+        }
+        if (shouldStart) {
+            startMultiChapterTranslation(
+                context = context,
+                tasks = listOf(task),
+                script = script,
+                targetLang = targetLang,
+                client = client,
+            )
+        }
+    }
+
     fun startMultiChapterTranslation(
         context: Context,
         tasks: List<ChapterTranslationTask>,
@@ -260,20 +332,42 @@ object MangaPanelTranslator {
         client: OkHttpClient,
     ) {
         if (tasks.isEmpty()) return
+        synchronized(pendingAutoTasks) {
+            pendingAutoTasks.clear()
+        }
         chapterJob?.cancel()
         chapterPaused = false
         _chapterBannerMessage.value = null
         val appContext = context.applicationContext
+        lastAppContext = appContext
 
         chapterJob = chapterScope.launch {
             var totalChaptersTranslated = 0
-            val queueTotal = tasks.size
+            val dynamicTasks = tasks.toMutableList()
             try {
-                for ((qIdx, task) in tasks.withIndex()) {
+                var qIdx = 0
+                while (true) {
+                    val task = synchronized(pendingAutoTasks) {
+                        if (qIdx < dynamicTasks.size) {
+                            dynamicTasks[qIdx]
+                        } else if (pendingAutoTasks.isNotEmpty()) {
+                            val next = pendingAutoTasks.removeAt(0)
+                            dynamicTasks.add(next)
+                            next
+                        } else {
+                            null
+                        }
+                    } ?: break
+                    val queueTotal = synchronized(pendingAutoTasks) {
+                        dynamicTasks.size + pendingAutoTasks.size
+                    }
                     currentCoroutineContext().ensureActive()
                     try {
                         val pages = task.loadPages()
-                        if (pages.isEmpty()) continue
+                        if (pages.isEmpty()) {
+                            qIdx++
+                            continue
+                        }
                         val total = pages.size
                         var done = 0
                         var translatedCount = 0
@@ -310,6 +404,9 @@ object MangaPanelTranslator {
                                 translatedCount++
                             }
                             done++
+                            val latestQueueTotal = synchronized(pendingAutoTasks) {
+                                dynamicTasks.size + pendingAutoTasks.size
+                            }
                             val updatedState = ChapterTranslationState(
                                 chapterId = task.chapterId,
                                 chapterName = task.chapterName,
@@ -318,7 +415,7 @@ object MangaPanelTranslator {
                                 translatedCount = translatedCount,
                                 isPaused = chapterPaused,
                                 queueIndex = qIdx,
-                                queueTotal = queueTotal,
+                                queueTotal = latestQueueTotal,
                             )
                             _chapterTranslationState.value = updatedState
                             updateTranslationNotification(appContext, updatedState)
@@ -327,9 +424,11 @@ object MangaPanelTranslator {
                     } finally {
                         runCatching { task.onFinished() }
                     }
+                    qIdx++
                 }
-                val summary = if (queueTotal > 1) {
-                    "Translated $totalChaptersTranslated/$queueTotal chapters"
+                val finalTotal = dynamicTasks.size
+                val summary = if (finalTotal > 1) {
+                    "Translated $totalChaptersTranslated/$finalTotal chapters"
                 } else {
                     val last = _chapterTranslationState.value
                     "Chapter translated (${last?.translatedCount ?: 0}/${last?.total ?: 0})"
@@ -347,22 +446,48 @@ object MangaPanelTranslator {
         }
     }
 
-    fun pauseChapterTranslation() {
+    fun pauseChapterTranslation(context: Context? = null) {
         val current = _chapterTranslationState.value ?: return
         chapterPaused = true
-        _chapterTranslationState.value = current.copy(isPaused = true)
+        val updated = current.copy(isPaused = true)
+        _chapterTranslationState.value = updated
+        val ctx = context?.applicationContext ?: lastAppContext
+        if (ctx != null) {
+            updateTranslationNotification(ctx, updated)
+            chapterScope.launch(Dispatchers.Main) {
+                ctx.toast("Translation paused")
+            }
+        }
     }
 
-    fun resumeChapterTranslation() {
+    fun resumeChapterTranslation(context: Context? = null) {
         val current = _chapterTranslationState.value ?: return
         chapterPaused = false
-        _chapterTranslationState.value = current.copy(isPaused = false)
+        val updated = current.copy(isPaused = false)
+        _chapterTranslationState.value = updated
+        val ctx = context?.applicationContext ?: lastAppContext
+        if (ctx != null) {
+            updateTranslationNotification(ctx, updated)
+            chapterScope.launch(Dispatchers.Main) {
+                ctx.toast("Translation resumed")
+            }
+        }
     }
 
-    fun cancelChapterTranslation() {
+    fun cancelChapterTranslation(context: Context? = null) {
         chapterPaused = false
+        synchronized(pendingAutoTasks) {
+            pendingAutoTasks.clear()
+        }
         chapterJob?.cancel()
         chapterJob = null
+        val ctx = context?.applicationContext ?: lastAppContext
+        if (ctx != null) {
+            runCatching { ctx.cancelNotification(Notifications.ID_TRANSLATE_CHAPTER_PROGRESS) }
+            chapterScope.launch(Dispatchers.Main) {
+                ctx.toast("Translation cancelled")
+            }
+        }
     }
 
     fun clearChapterBannerMessage() {

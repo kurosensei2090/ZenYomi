@@ -433,6 +433,7 @@ class ReaderActivity : BaseActivity() {
             val subtitlePrefs = remember { Injekt.get<SubtitlePreferences>() }
             val translatorEnabled by subtitlePrefs.enableSubtitleTranslator().collectAsState()
             val autoTranslateManga by subtitlePrefs.mangaAutoTranslate().collectAsState()
+            val autoTranslateDownloads by subtitlePrefs.mangaAutoTranslateDownloads().collectAsState()
             val savedOcrScriptName by subtitlePrefs.mangaOcrScript().collectAsState()
             val savedOverlayTheme by subtitlePrefs.mangaOverlayTheme().collectAsState()
             val savedOverlayAlpha by subtitlePrefs.mangaOverlayAlpha().collectAsState()
@@ -759,6 +760,16 @@ class ReaderActivity : BaseActivity() {
                                     Switch(
                                         checked = autoTranslateManga,
                                         onCheckedChange = { subtitlePrefs.mangaAutoTranslate().set(it) },
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Auto-translate downloads", modifier = Modifier.weight(1f))
+                                    Switch(
+                                        checked = autoTranslateDownloads,
+                                        onCheckedChange = { subtitlePrefs.mangaAutoTranslateDownloads().set(it) },
                                     )
                                 }
                                 Row(
