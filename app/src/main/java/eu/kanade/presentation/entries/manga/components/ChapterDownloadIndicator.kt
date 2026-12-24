@@ -215,14 +215,14 @@ private fun DownloadedIndicator(
         )
         DropdownMenu(expanded = isMenuExpanded, onDismissRequest = { isMenuExpanded = false }) {
             DropdownMenuItem(
-                text = { Text(text = "Translate chapter") },
+                text = { Text(text = stringResource(MR.strings.zenyomi_action_translate_chapter)) },
                 onClick = {
                     onClick(ChapterDownloadAction.TRANSLATE)
                     isMenuExpanded = false
                 },
             )
             DropdownMenuItem(
-                text = { Text(text = "Delete translation") },
+                text = { Text(text = stringResource(MR.strings.zenyomi_action_delete_translation)) },
                 onClick = {
                     onClick(ChapterDownloadAction.DELETE_TRANSLATION)
                     isMenuExpanded = false

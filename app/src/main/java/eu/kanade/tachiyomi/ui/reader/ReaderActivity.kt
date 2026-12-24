@@ -467,9 +467,9 @@ class ReaderActivity : BaseActivity() {
                 } else if (wasTranslatingCurrentPage) {
                     wasTranslatingCurrentPage = false
                     completedBannerText = if (activePageKey != null && translationsMap[activePageKey] != null) {
-                        "Translated"
+                        this@ReaderActivity.stringResource(MR.strings.zenyomi_translated)
                     } else {
-                        "No text detected"
+                        this@ReaderActivity.stringResource(MR.strings.zenyomi_no_text_detected)
                     }
                     delay(1400L)
                     completedBannerText = null
@@ -566,9 +566,9 @@ class ReaderActivity : BaseActivity() {
                                         }
                                         Text(
                                             text = if (cs.isPaused) {
-                                                "Paused: ${cs.done} / ${cs.total}"
+                                                stringResource(MR.strings.zenyomi_paused_pill, cs.done, cs.total)
                                             } else {
-                                                "Translating chapter: ${cs.done} / ${cs.total}"
+                                                stringResource(MR.strings.zenyomi_translating_chapter_pill, cs.done, cs.total)
                                             },
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurface,
@@ -585,7 +585,11 @@ class ReaderActivity : BaseActivity() {
                                         ) {
                                             Icon(
                                                 imageVector = if (cs.isPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
-                                                contentDescription = if (cs.isPaused) "Resume" else "Pause",
+                                                contentDescription = if (cs.isPaused) {
+                                                    stringResource(MR.strings.zenyomi_resume)
+                                                } else {
+                                                    stringResource(MR.strings.zenyomi_pause)
+                                                },
                                                 modifier = Modifier.size(16.dp),
                                             )
                                         }
@@ -595,7 +599,7 @@ class ReaderActivity : BaseActivity() {
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Close,
-                                                contentDescription = "Cancel",
+                                                contentDescription = stringResource(MR.strings.action_cancel),
                                                 modifier = Modifier.size(16.dp),
                                             )
                                         }
@@ -617,7 +621,7 @@ class ReaderActivity : BaseActivity() {
                                             strokeWidth = 2.dp,
                                         )
                                         Text(
-                                            text = "Translating page…",
+                                            text = stringResource(MR.strings.zenyomi_translating_page),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurface,
                                         )
@@ -699,7 +703,7 @@ class ReaderActivity : BaseActivity() {
 
                 AlertDialog(
                     onDismissRequest = { if (!isBusy) showTranslatePageDialog = false },
-                    title = { Text("Manga Panel Translator") },
+                    title = { Text(stringResource(MR.strings.zenyomi_manga_panel_translator)) },
                     text = {
                         Column(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -709,9 +713,17 @@ class ReaderActivity : BaseActivity() {
                             if (activeChapter != null) {
                                 Text(
                                     if (activeChapter.isPaused) {
-                                        "Chapter translation paused: ${activeChapter.done} / ${activeChapter.total}"
+                                        stringResource(
+                                            MR.strings.zenyomi_chapter_paused_bg,
+                                            activeChapter.done,
+                                            activeChapter.total,
+                                        )
                                     } else {
-                                        "Translating chapter in background: ${activeChapter.done} / ${activeChapter.total}"
+                                        stringResource(
+                                            MR.strings.zenyomi_translating_chapter_bg,
+                                            activeChapter.done,
+                                            activeChapter.total,
+                                        )
                                     },
                                 )
                                 LinearProgressIndicator(
@@ -734,12 +746,18 @@ class ReaderActivity : BaseActivity() {
                                             }
                                         },
                                     ) {
-                                        Text(if (activeChapter.isPaused) "Resume" else "Pause")
+                                        Text(
+                                            if (activeChapter.isPaused) {
+                                                stringResource(MR.strings.zenyomi_resume)
+                                            } else {
+                                                stringResource(MR.strings.zenyomi_pause)
+                                            },
+                                        )
                                     }
                                     TextButton(
                                         onClick = { MangaPanelTranslator.cancelChapterTranslation() },
                                     ) {
-                                        Text("Cancel")
+                                        Text(stringResource(MR.strings.action_cancel))
                                     }
                                 }
                             }
@@ -749,14 +767,17 @@ class ReaderActivity : BaseActivity() {
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     CircularProgressIndicator()
-                                    Text("Running OCR & translating...")
+                                    Text(stringResource(MR.strings.zenyomi_running_ocr))
                                 }
                             } else {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text("Auto-translate pages", modifier = Modifier.weight(1f))
+                                    Text(
+                                        stringResource(MR.strings.zenyomi_auto_translate_pages),
+                                        modifier = Modifier.weight(1f),
+                                    )
                                     Switch(
                                         checked = autoTranslateManga,
                                         onCheckedChange = { subtitlePrefs.mangaAutoTranslate().set(it) },
@@ -766,7 +787,10 @@ class ReaderActivity : BaseActivity() {
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text("Auto-translate downloads", modifier = Modifier.weight(1f))
+                                    Text(
+                                        stringResource(MR.strings.zenyomi_auto_translate_downloads),
+                                        modifier = Modifier.weight(1f),
+                                    )
                                     Switch(
                                         checked = autoTranslateDownloads,
                                         onCheckedChange = { subtitlePrefs.mangaAutoTranslateDownloads().set(it) },
@@ -776,13 +800,19 @@ class ReaderActivity : BaseActivity() {
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text("Show translation overlay", modifier = Modifier.weight(1f))
+                                    Text(
+                                        stringResource(MR.strings.zenyomi_show_translation_overlay),
+                                        modifier = Modifier.weight(1f),
+                                    )
                                     Switch(
                                         checked = overlayVisible,
                                         onCheckedChange = { MangaPanelTranslator.setOverlayVisible(it) },
                                     )
                                 }
-                                Text("Translation Engine:", style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    stringResource(MR.strings.zenyomi_translation_engine),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     listOf("google" to "Google", "gemini" to "Gemini", "openai" to "OpenAI").forEach { (id, label) ->
                                         FilterChip(
@@ -792,9 +822,16 @@ class ReaderActivity : BaseActivity() {
                                         )
                                     }
                                 }
-                                Text("Bubble Style:", style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    stringResource(MR.strings.zenyomi_bubble_style),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf("light" to "Light", "dark" to "Dark", "translucent" to "Translucent").forEach { (id, label) ->
+                                    listOf(
+                                        "light" to stringResource(MR.strings.zenyomi_style_light),
+                                        "dark" to stringResource(MR.strings.zenyomi_style_dark),
+                                        "translucent" to stringResource(MR.strings.zenyomi_style_translucent),
+                                    ).forEach { (id, label) ->
                                         FilterChip(
                                             selected = savedOverlayTheme == id,
                                             onClick = {
@@ -810,7 +847,7 @@ class ReaderActivity : BaseActivity() {
                                 }
                                 val opacityPct = ((savedOverlayAlpha.coerceIn(100, 255) / 255f) * 100).toInt()
                                 Text(
-                                    text = "Background Opacity: $opacityPct%",
+                                    text = stringResource(MR.strings.zenyomi_background_opacity, opacityPct),
                                     style = MaterialTheme.typography.labelMedium,
                                 )
                                 Slider(
@@ -823,7 +860,7 @@ class ReaderActivity : BaseActivity() {
                                     valueRange = 128f..255f,
                                 )
                                 Text(
-                                    text = "Original text language (OCR):",
+                                    text = stringResource(MR.strings.zenyomi_ocr_language),
                                     style = MaterialTheme.typography.labelMedium,
                                 )
                                 OcrScript.entries.forEach { script ->
@@ -849,7 +886,7 @@ class ReaderActivity : BaseActivity() {
                                     }
                                 }
                                 Text(
-                                    text = "Translate to:",
+                                    text = stringResource(MR.strings.zenyomi_translate_to),
                                     style = MaterialTheme.typography.labelMedium,
                                 )
                                 LazyColumn(
@@ -902,7 +939,7 @@ class ReaderActivity : BaseActivity() {
                                         showTranslatePageDialog = false
                                     },
                                 ) {
-                                    Text("Translate Chapter")
+                                    Text(stringResource(MR.strings.zenyomi_translate_chapter))
                                 }
                             }
                             TextButton(
@@ -932,7 +969,13 @@ class ReaderActivity : BaseActivity() {
                                     }
                                 },
                             ) {
-                                Text(if (hasCachedPage) "Re-translate" else "Translate Page")
+                                Text(
+                                    if (hasCachedPage) {
+                                        stringResource(MR.strings.zenyomi_retranslate)
+                                    } else {
+                                        stringResource(MR.strings.zenyomi_translate_page)
+                                    },
+                                )
                             }
                         }
                     },
@@ -945,14 +988,14 @@ class ReaderActivity : BaseActivity() {
                                         toast("Cleared chapter translations")
                                     },
                                 ) {
-                                    Text("Clear All")
+                                    Text(stringResource(MR.strings.zenyomi_clear_all))
                                 }
                             }
                             TextButton(
                                 enabled = !isBusy,
                                 onClick = { showTranslatePageDialog = false },
                             ) {
-                                Text("Close")
+                                Text(stringResource(MR.strings.action_close))
                             }
                         }
                     },

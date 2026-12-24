@@ -184,9 +184,9 @@ fun MangaChapterListItem(
                     val (tDone, tTotal) = translationProgress
                     val pct = if (tTotal > 0) ((tDone * 100f) / tTotal).toInt().coerceIn(0, 100) else 0
                     val statusLabel = if (isTranslationPaused) {
-                        "Paused — $tDone/$tTotal pages · $pct%"
+                        stringResource(MR.strings.zenyomi_row_paused, tDone, tTotal, pct)
                     } else {
-                        "Translating — $tDone/$tTotal pages · $pct%"
+                        stringResource(MR.strings.zenyomi_row_translating, tDone, tTotal, pct)
                     }
                     Text(
                         text = statusLabel,

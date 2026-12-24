@@ -763,7 +763,7 @@ class MangaScreenModel(
             ChapterDownloadAction.DELETE_TRANSLATION -> {
                 val chapter = items.firstOrNull()?.chapter ?: return
                 MangaPanelTranslator.clearChapterTranslationsById(context, chapter.id)
-                context.toast("Deleted chapter translation")
+                context.toast(context.stringResource(MR.strings.zenyomi_deleted_chapter_translation))
             }
         }
     }
@@ -772,7 +772,7 @@ class MangaScreenModel(
         val state = successState ?: return
         val ids = state.chapters.map { it.chapter.id }
         MangaPanelTranslator.clearChaptersTranslationsByIds(context, ids)
-        context.toast("Deleted all chapter translations")
+        context.toast(context.stringResource(MR.strings.zenyomi_deleted_all_translations))
     }
 
     private fun translateDownloadedChapter(chapter: Chapter) {
@@ -787,7 +787,7 @@ class MangaScreenModel(
             .map { it.chapter }
             .sortedBy { it.chapterNumber }
         if (downloaded.isEmpty()) {
-            context.toast("No downloaded chapters to translate")
+            context.toast(context.stringResource(MR.strings.zenyomi_no_downloaded_chapters))
             return
         }
         translateDownloadedChapters(state, downloaded)
@@ -833,9 +833,9 @@ class MangaScreenModel(
         }
 
         val label = if (tasks.size == 1) {
-            "Translating downloaded chapter in background"
+            context.stringResource(MR.strings.zenyomi_translating_downloaded_single)
         } else {
-            "Translating ${tasks.size} downloaded chapters sequentially"
+            context.stringResource(MR.strings.zenyomi_translating_downloaded_multi, tasks.size)
         }
         context.toast(label)
         MangaPanelTranslator.startMultiChapterTranslation(

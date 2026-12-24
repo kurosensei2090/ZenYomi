@@ -159,7 +159,7 @@ fun EntryToolbar(
                     if (onClickTranslateDownloaded != null) {
                         add(
                             AppBar.OverflowAction(
-                                title = "Translate downloaded chapters",
+                                title = stringResource(MR.strings.zenyomi_action_translate_downloaded),
                                 onClick = onClickTranslateDownloaded,
                             ),
                         )
@@ -167,7 +167,7 @@ fun EntryToolbar(
                     if (onClickCancelTranslation != null) {
                         add(
                             AppBar.OverflowAction(
-                                title = "Cancel chapter translation",
+                                title = stringResource(MR.strings.zenyomi_action_cancel_translation),
                                 onClick = onClickCancelTranslation,
                             ),
                         )
@@ -175,7 +175,7 @@ fun EntryToolbar(
                     if (onClickDeleteAllTranslations != null) {
                         add(
                             AppBar.OverflowAction(
-                                title = "Delete all translations",
+                                title = stringResource(MR.strings.zenyomi_action_delete_all_translations),
                                 onClick = onClickDeleteAllTranslations,
                             ),
                         )

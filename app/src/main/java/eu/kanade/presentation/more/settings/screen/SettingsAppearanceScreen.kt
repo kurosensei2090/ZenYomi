@@ -175,8 +175,8 @@ object SettingsAppearanceScreen : SearchableSettings {
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.floatingBottomBar(),
-                    title = "Floating glass navigation bar",
-                    subtitle = "Use a translucent floating pill for the bottom tab bar",
+                    title = stringResource(MR.strings.zenyomi_floating_glass_nav),
+                    subtitle = stringResource(MR.strings.zenyomi_floating_glass_nav_summary),
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = uiPreferences.dateFormat(),

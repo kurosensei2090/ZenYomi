@@ -25,6 +25,8 @@ import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.i18n.MR
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -227,19 +229,19 @@ object MangaPanelTranslator {
             if (state.isPaused) {
                 addAction(
                     android.R.drawable.ic_media_play,
-                    "Resume",
+                    context.stringResource(MR.strings.zenyomi_resume),
                     NotificationReceiver.resumeTranslationPendingBroadcast(context),
                 )
             } else {
                 addAction(
                     android.R.drawable.ic_media_pause,
-                    "Pause",
+                    context.stringResource(MR.strings.zenyomi_pause),
                     NotificationReceiver.pauseTranslationPendingBroadcast(context),
                 )
             }
             addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
-                "Cancel",
+                context.stringResource(MR.strings.action_cancel),
                 NotificationReceiver.cancelTranslationPendingBroadcast(context),
             )
         }.build()
@@ -434,9 +436,13 @@ object MangaPanelTranslator {
                     "Chapter translated (${last?.translatedCount ?: 0}/${last?.total ?: 0})"
                 }
                 _chapterBannerMessage.value = summary
-                finishTranslationNotification(appContext, "Translation complete", summary)
+                finishTranslationNotification(
+                    appContext,
+                    appContext.stringResource(MR.strings.zenyomi_translation_complete),
+                    summary,
+                )
             } catch (e: CancellationException) {
-                _chapterBannerMessage.value = "Chapter translation cancelled"
+                _chapterBannerMessage.value = appContext.stringResource(MR.strings.zenyomi_translation_cancelled)
                 runCatching { appContext.cancelNotification(Notifications.ID_TRANSLATE_CHAPTER_PROGRESS) }
                 throw e
             } finally {
@@ -455,7 +461,7 @@ object MangaPanelTranslator {
         if (ctx != null) {
             updateTranslationNotification(ctx, updated)
             chapterScope.launch(Dispatchers.Main) {
-                ctx.toast("Translation paused")
+                ctx.toast(ctx.stringResource(MR.strings.zenyomi_translation_paused))
             }
         }
     }
@@ -469,7 +475,7 @@ object MangaPanelTranslator {
         if (ctx != null) {
             updateTranslationNotification(ctx, updated)
             chapterScope.launch(Dispatchers.Main) {
-                ctx.toast("Translation resumed")
+                ctx.toast(ctx.stringResource(MR.strings.zenyomi_translation_resumed))
             }
         }
     }
@@ -485,7 +491,7 @@ object MangaPanelTranslator {
         if (ctx != null) {
             runCatching { ctx.cancelNotification(Notifications.ID_TRANSLATE_CHAPTER_PROGRESS) }
             chapterScope.launch(Dispatchers.Main) {
-                ctx.toast("Translation cancelled")
+                ctx.toast(ctx.stringResource(MR.strings.zenyomi_translation_cancelled))
             }
         }
     }

@@ -105,8 +105,8 @@ object SettingsDownloadScreen : SearchableSettings {
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.convertUnsupportedImagesToJpeg(),
-                title = "Convert AVIF / JXL / HEIF to JPEG",
-                subtitle = "Ensures downloaded CBZ chapters open in external readers",
+                title = stringResource(MR.strings.zenyomi_convert_avif_to_jpeg),
+                subtitle = stringResource(MR.strings.zenyomi_convert_avif_to_jpeg_summary),
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.splitTallImages(),
