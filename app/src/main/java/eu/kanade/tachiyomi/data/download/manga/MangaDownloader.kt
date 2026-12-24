@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.download.manga
 
 import android.content.Context
+import android.graphics.Bitmap
 import aniyomi.util.DataSaver
 import aniyomi.util.DataSaver.Companion.getImage
 import com.hippo.unifile.UniFile
@@ -62,6 +63,7 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNow
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.ImageUtil
+import tachiyomi.decoder.ImageDecoder
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
 import tachiyomi.core.metadata.comicinfo.ComicInfo
@@ -277,6 +279,50 @@ class MangaDownloader(
             logcat(LogPriority.ERROR, e)
             notifier.onError(e.message)
             stop()
+        }
+    }
+
+    private fun convertUnsupportedImagesToJpeg(tmpDir: UniFile) {
+        val files = tmpDir.listFiles().orEmpty()
+        for (file in files) {
+            if (file.isDirectory) continue
+            val name = file.name ?: continue
+            val imageType = runCatching {
+                ImageUtil.findImageType { file.openInputStream() }
+            }.getOrNull() ?: continue
+            if (imageType != ImageUtil.ImageType.AVIF &&
+                imageType != ImageUtil.ImageType.JXL &&
+                imageType != ImageUtil.ImageType.HEIF
+            ) {
+                continue
+            }
+
+            val decoder = runCatching {
+                file.openInputStream().use { ImageDecoder.newInstance(it) }
+            }.getOrNull() ?: continue
+
+            val bitmap = try {
+                if (decoder.width > 0 && decoder.height > 0) {
+                    decoder.decode(sampleSize = 1)
+                } else {
+                    null
+                }
+            } finally {
+                decoder.recycle()
+            } ?: continue
+
+            try {
+                val baseName = name.substringBeforeLast('.')
+                val jpegFile = tmpDir.createFile("$baseName.jpg") ?: continue
+                jpegFile.openOutputStream().use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                }
+                file.delete()
+            } catch (e: Throwable) {
+                logcat(LogPriority.WARN, e) { "Failed to convert $name to JPEG" }
+            } finally {
+                bitmap.recycle()
+            }
         }
     }
 
@@ -501,6 +547,10 @@ class MangaDownloader(
                 download.chapter,
                 download.source,
             )
+
+            if (downloadPreferences.convertUnsupportedImagesToJpeg().get()) {
+                convertUnsupportedImagesToJpeg(tmpDir)
+            }
 
             // Only rename the directory if it's downloaded
             if (downloadPreferences.saveChaptersAsCBZ().get()) {

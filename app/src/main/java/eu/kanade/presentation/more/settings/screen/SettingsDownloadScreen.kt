@@ -104,6 +104,11 @@ object SettingsDownloadScreen : SearchableSettings {
                 title = stringResource(MR.strings.save_chapter_as_cbz),
             ),
             Preference.PreferenceItem.SwitchPreference(
+                preference = downloadPreferences.convertUnsupportedImagesToJpeg(),
+                title = "Convert AVIF / JXL / HEIF to JPEG",
+                subtitle = "Ensures downloaded CBZ chapters open in external readers",
+            ),
+            Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.splitTallImages(),
                 title = stringResource(MR.strings.split_tall_images),
                 subtitle = stringResource(MR.strings.split_tall_images_summary),
