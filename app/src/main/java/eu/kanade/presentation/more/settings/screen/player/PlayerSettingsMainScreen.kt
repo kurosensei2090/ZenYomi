@@ -1,13 +1,24 @@
 package eu.kanade.presentation.more.settings.screen.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.EditNote
@@ -17,19 +28,26 @@ import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -130,39 +148,92 @@ class PlayerSettingsMainScreen(private val mainSettings: Boolean) : Screen() {
                     state = state,
                     contentPadding = contentPadding,
                 ) {
+                    item { Spacer(modifier = Modifier.height(8.dp)) }
                     itemsIndexed(
                         items = items,
                         key = { _, item -> item.hashCode() },
                     ) { index, item ->
                         val selected = indexSelected == index
-                        var modifier: Modifier = Modifier
-                        var contentColor = LocalContentColor.current
-                        if (twoPane) {
+                        val cardShape = when {
+                            index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                            index == items.lastIndex -> RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+                            else -> RoundedCornerShape(0.dp)
+                        }
+                        Surface(
+                            shape = cardShape,
+                            color = if (twoPane && selected) {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
                             modifier = Modifier
-                                .padding(horizontal = 8.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .then(
-                                    if (selected) {
-                                        Modifier.background(
-                                            MaterialTheme.colorScheme.surfaceVariant,
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            Column {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(role = Role.Button) {
+                                            navigator.navigate(item.screen, twoPane)
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(item.badgeColor),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = item.icon,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp),
                                         )
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                            if (selected) {
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(item.titleRes),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val subtitle = item.formatSubtitle()
+                                        if (!subtitle.isNullOrBlank()) {
+                                            Text(
+                                                text = subtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    )
+                                }
+                                if (index < items.lastIndex) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        modifier = Modifier.padding(start = 56.dp),
+                                    )
+                                }
                             }
                         }
-                        CompositionLocalProvider(LocalContentColor provides contentColor) {
-                            TextPreferenceWidget(
-                                modifier = modifier,
-                                title = stringResource(item.titleRes),
-                                subtitle = item.formatSubtitle(),
-                                icon = item.icon,
-                                onPreferenceClick = { navigator.navigate(item.screen, twoPane) },
-                            )
-                        }
+                    }
+                    item {
+                        Spacer(
+                            modifier = Modifier
+                                .height(24.dp)
+                                .navigationBarsPadding(),
+                        )
                     }
                 }
             },
@@ -179,6 +250,7 @@ class PlayerSettingsMainScreen(private val mainSettings: Boolean) : Screen() {
             val subtitleRes: StringResource? = null,
             val formatSubtitle: @Composable () -> String? = { subtitleRes?.let { stringResource(it) } },
             val icon: ImageVector,
+            val badgeColor: Color,
             val screen: VoyagerScreen,
         )
 
@@ -187,54 +259,63 @@ class PlayerSettingsMainScreen(private val mainSettings: Boolean) : Screen() {
                 titleRes = AYMR.strings.pref_player_internal,
                 subtitleRes = AYMR.strings.pref_player_internal_summary,
                 icon = Icons.Outlined.PlayCircleOutline,
+                badgeColor = Color(0xFF007AFF),
                 screen = PlayerSettingsPlayerScreen,
             ),
             Item(
                 titleRes = AYMR.strings.pref_player_gestures,
                 subtitleRes = AYMR.strings.pref_player_gestures_summary,
                 icon = Icons.Outlined.Gesture,
+                badgeColor = Color(0xFF5856D6),
                 screen = PlayerSettingsGesturesScreen,
             ),
             Item(
                 titleRes = AYMR.strings.pref_player_decoder,
                 subtitleRes = AYMR.strings.pref_player_decoder_summary,
                 icon = Icons.Outlined.Memory,
+                badgeColor = Color(0xFF34C759),
                 screen = PlayerSettingsDecoderScreen,
             ),
             Item(
                 titleRes = AYMR.strings.pref_player_subtitle,
                 subtitleRes = AYMR.strings.pref_player_subtitle_summary,
                 icon = Icons.Outlined.Subtitles,
+                badgeColor = Color(0xFFFF9500),
                 screen = PlayerSettingsSubtitleScreen,
             ),
             Item(
                 titleRes = AYMR.strings.pref_player_audio,
                 subtitleRes = AYMR.strings.pref_player_audio_summary,
                 icon = Icons.Outlined.Audiotrack,
+                badgeColor = Color(0xFFFF2D55),
                 screen = PlayerSettingsAudioScreen,
             ),
             Item(
                 titleRes = AYMR.strings.pref_player_custom_button,
                 subtitleRes = AYMR.strings.pref_player_custom_button_summary,
                 icon = Icons.Outlined.Terminal,
+                badgeColor = Color(0xFF30B0C7),
                 screen = PlayerSettingsCustomButtonScreen,
             ),
             Item(
                 titleRes = AYMR.strings.pref_player_editor,
                 subtitleRes = AYMR.strings.pref_player_editor_summary,
                 icon = Icons.Outlined.EditNote,
+                badgeColor = Color(0xFFAF52DE),
                 screen = PlayerSettingsEditorScreen,
             ),
             Item(
                 titleRes = AYMR.strings.pref_player_torrents,
                 subtitleRes = AYMR.strings.pref_player_torrents_summary,
                 icon = CustomIcons.Magnet,
+                badgeColor = Color(0xFF0A84FF),
                 screen = PlayerSettingsTorrentScreen,
             ),
             Item(
                 titleRes = AYMR.strings.pref_player_advanced,
                 subtitleRes = AYMR.strings.pref_player_advanced_summary,
                 icon = Icons.Outlined.Code,
+                badgeColor = Color(0xFF8E8E93),
                 screen = PlayerSettingsAdvancedScreen,
             ),
         )

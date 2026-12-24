@@ -160,14 +160,12 @@ fun Screen.csExtensionsTab(): TabContent {
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
+                        Spacer(modifier = Modifier.height(6.dp))
+                        eu.kanade.presentation.components.GlassSearchField(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholder = "Search CS extensions...",
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Search CS extensions...") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
                         )
                     }
 

@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.anime.components.BaseAnimeSourceItem
+import eu.kanade.presentation.components.GlassSearchField
 import eu.kanade.tachiyomi.ui.browse.anime.source.AnimeSourcesScreenModel
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreenModel.Listing
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -73,32 +74,13 @@ fun AnimeSourcesScreen(
                     contentPadding = contentPadding + topSmallPaddingValues,
                 ) {
                     item(key = "anime_sources_search_box") {
-                        OutlinedTextField(
-                            value = state.searchQuery.orEmpty(),
-                            onValueChange = onSearchQueryChange,
+                        GlassSearchField(
+                            query = state.searchQuery.orEmpty(),
+                            onQueryChange = onSearchQueryChange,
+                            placeholder = "Search sources...",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp),
-                            placeholder = { Text("Search sources...") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                            trailingIcon = {
-                                if (!state.searchQuery.isNullOrEmpty()) {
-                                    IconButton(onClick = { onSearchQueryChange("") }) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Close,
-                                            contentDescription = "Clear",
-                                        )
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
                         )
                     }
 
