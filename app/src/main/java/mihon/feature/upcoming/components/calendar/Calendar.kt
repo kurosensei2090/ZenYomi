@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -42,25 +44,35 @@ fun Calendar(
     onClickDay: (day: LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        CalenderHeader(
-            yearMonth = selectedYearMonth,
-            onPreviousClick = { setSelectedYearMonth(selectedYearMonth.minusMonths(1L)) },
-            onNextClick = { setSelectedYearMonth(selectedYearMonth.plusMonths(1L)) },
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = MaterialTheme.padding.small)
-                .padding(start = MaterialTheme.padding.medium),
-        )
-        CalendarGrid(
-            selectedYearMonth = selectedYearMonth,
-            events = events,
-            onClickDay = onClickDay,
-        )
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            CalenderHeader(
+                yearMonth = selectedYearMonth,
+                onPreviousClick = { setSelectedYearMonth(selectedYearMonth.minusMonths(1L)) },
+                onNextClick = { setSelectedYearMonth(selectedYearMonth.plusMonths(1L)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = MaterialTheme.padding.small)
+                    .padding(horizontal = 4.dp),
+            )
+            CalendarGrid(
+                selectedYearMonth = selectedYearMonth,
+                events = events,
+                onClickDay = onClickDay,
+            )
+        }
     }
 }
 

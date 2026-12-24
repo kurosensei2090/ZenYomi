@@ -63,6 +63,9 @@ fun PreferenceScreen(
                 is Preference.PreferenceGroup -> {
                     if (!preference.enabled) return@fastForEachIndexed
 
+                    val visibleItems = preference.preferenceItems.filter { it.enabled }
+                    if (visibleItems.isEmpty()) return@fastForEachIndexed
+
                     item {
                         Column(modifier = Modifier.padding(horizontal = 4.dp)) {
                             PreferenceGroupHeader(title = preference.title)
@@ -77,7 +80,7 @@ fun PreferenceScreen(
                                 .padding(horizontal = 16.dp),
                         ) {
                             Column {
-                                preference.preferenceItems.fastForEachIndexed { idx, groupItem ->
+                                visibleItems.fastForEachIndexed { idx, groupItem ->
                                     if (idx > 0) {
                                         HorizontalDivider(
                                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
