@@ -173,6 +173,11 @@ object SettingsAppearanceScreen : SearchableSettings {
                     title = "Navigation Style",
                     onValueChanged = { true },
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.floatingBottomBar(),
+                    title = "Floating glass navigation bar",
+                    subtitle = "Use a translucent floating pill for the bottom tab bar",
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = uiPreferences.dateFormat(),
                     entries = DateFormats

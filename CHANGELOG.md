@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.1.1] - 2026-12-22
 
-### 🌟 Overview of Release 1.1.1 (Builds 161 – 165)
-ZenYomi v1.1.1 upgrades **In-Reader Manga Panel Translation** with non-blocking background chapter translation so users can keep reading while an entire chapter translates, complete with **Pause / Resume**, **Cancel**, and **current-page-first** priority queuing (#99, Build 161), makes **Light / Dark** bubble backgrounds 100% solid by default with a live **Background Opacity** slider (#99, Build 162), adds **Translate chapter** support directly on downloaded chapters from the Manga chapter list with unified cache keys across online and `.cbz` archive downloads (#99, Build 163), adds sequential **Translate downloaded chapters** in the top `⋮` menu, an Android progress notification, and live `文A` circular progress indicators on chapter rows (#99, Build 164), and adds `tachiyomi.decoder.ImageDecoder` fallback so **AVIF**, **JXL**, and **HEIF** manga pages translate cleanly (#101, Build 165).
+### 🌟 Overview of Release 1.1.1 (Builds 161 – 166)
+ZenYomi v1.1.1 upgrades **In-Reader Manga Panel Translation** with non-blocking background chapter translation so users can keep reading while an entire chapter translates, complete with **Pause / Resume**, **Cancel**, and **current-page-first** priority queuing (#99, Build 161), makes **Light / Dark** bubble backgrounds 100% solid by default with a live **Background Opacity** slider (#99, Build 162), adds **Translate chapter** support directly on downloaded chapters from the Manga chapter list with unified cache keys across online and `.cbz` archive downloads (#99, Build 163), adds sequential **Translate downloaded chapters** in the top `⋮` menu, an Android progress notification, and live `文A` circular progress indicators on chapter rows (#99, Build 164), adds `tachiyomi.decoder.ImageDecoder` fallback so **AVIF**, **JXL**, and **HEIF** manga pages translate cleanly (#101, Build 165), and introduces a lightweight **Floating Glass Navigation Bar** with a toggle in *Settings → Appearance* (#102, Build 166).
 
 ### 🎨 New Features & Changes
+- **Floating Glass-Like Bottom Navigation Bar (Issue #102, Build 166)**:
+  - Redesigned the bottom tab bar in `HomeScreen` as a lightweight, translucent glass-style floating pill (`RoundedCornerShape(28.dp)`, subtle outline border, soft elevation, zero extra dependencies).
+  - Added `UiPreferences.floatingBottomBar()` (enabled by default) and a **Floating glass navigation bar** toggle in *Settings → Appearance* (`SettingsAppearanceScreen`).
 - **Support AVIF, JXL & HEIF Image Formats in Manga Panel Translator (Issue #101, Build 165)**:
   - Added `decodePageBitmap()` in `MangaPanelTranslator` with `tachiyomi.decoder.ImageDecoder` fallback when `BitmapFactory.decodeByteArray()` returns `null`, fixing `"Translation failed: Unable to decode page image"` on `.avif` and other modern image formats.
 - **Sequential Multi-Chapter Translation, System Notification & Chapter Row Progress (Issue #99, Build 164)**:
