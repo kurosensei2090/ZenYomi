@@ -4,9 +4,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.RectF
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import androidx.core.graphics.withTranslation
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
@@ -15,11 +21,15 @@ import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.hippo.unifile.UniFile
+import eu.kanade.tachiyomi.data.download.manga.MangaDownloadProvider
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.player.utils.SubtitleTranslator
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
@@ -49,8 +59,18 @@ import okio.source
 import org.json.JSONArray
 import org.json.JSONObject
 import tachiyomi.decoder.ImageDecoder
+import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.domain.items.chapter.model.Chapter
+import tachiyomi.domain.storage.service.StorageManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -1190,5 +1210,204 @@ object MangaPanelTranslator {
         val digest = MessageDigest.getInstance("MD5").digest(key.toByteArray())
             .joinToString("") { "%02x".format(it) }
         return File(dir, "$digest.json")
+    }
+
+    data class TranslatedCbzExportResult(
+        val exportedFile: UniFile?,
+        val bakedPages: Int,
+        val totalPages: Int,
+    )
+
+    fun bakeTranslationsIntoBitmap(
+        sourceBitmap: Bitmap,
+        result: PageTranslationResult,
+        theme: String = _overlayTheme.value,
+        alpha: Int = _overlayAlpha.value,
+    ): Bitmap {
+        val out = sourceBitmap.copy(Bitmap.Config.ARGB_8888, true)
+        if (result.blocks.isEmpty()) return out
+
+        val canvas = Canvas(out)
+        val clampedAlpha = alpha.coerceIn(100, 255)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+        }
+        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+
+        if (theme == "dark") {
+            bgPaint.color = Color.argb(clampedAlpha, 22, 22, 26)
+            borderPaint.color = Color.argb(clampedAlpha.coerceAtLeast(160), 90, 90, 100)
+            textPaint.color = Color.WHITE
+        } else {
+            bgPaint.color = Color.argb(clampedAlpha, 255, 255, 255)
+            borderPaint.color = Color.argb(clampedAlpha.coerceAtLeast(160), 150, 150, 150)
+            textPaint.color = Color.BLACK
+        }
+
+        val scaleX = if (result.imageWidth > 0) out.width.toFloat() / result.imageWidth else 1f
+        val scaleY = if (result.imageHeight > 0) out.height.toFloat() / result.imageHeight else 1f
+        val padPx = 6f * ((scaleX + scaleY) / 2f)
+        val cornerRadius = 12f * ((scaleX + scaleY) / 2f)
+        val rect = RectF()
+
+        for (block in result.blocks) {
+            if (block.translatedText.isBlank()) continue
+            val left = block.x * scaleX - padPx
+            val top = block.y * scaleY - padPx
+            val right = (block.x + block.width) * scaleX + padPx
+            val bottom = (block.y + block.height) * scaleY + padPx
+            val boxW = (right - left).coerceAtLeast(24f)
+            val boxH = (bottom - top).coerceAtLeast(20f)
+
+            rect.set(left, top, left + boxW, top + boxH)
+            canvas.drawRoundRect(rect, cornerRadius, cornerRadius, bgPaint)
+            canvas.drawRoundRect(rect, cornerRadius, cornerRadius, borderPaint)
+
+            val innerW = max(12f, boxW - 8f).toInt()
+            val innerH = max(12f, boxH - 6f)
+
+            var low = 8f
+            var high = (56f * scaleY).coerceAtLeast(24f)
+            var bestLayout: StaticLayout? = null
+            while (high - low > 1f) {
+                val mid = (low + high) / 2f
+                textPaint.textSize = mid
+                val layout = StaticLayout.Builder
+                    .obtain(block.translatedText, 0, block.translatedText.length, textPaint, innerW)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setIncludePad(false)
+                    .build()
+                if (layout.height <= innerH) {
+                    bestLayout = layout
+                    low = mid
+                } else {
+                    high = mid
+                }
+            }
+            val finalLayout = bestLayout ?: run {
+                textPaint.textSize = low
+                StaticLayout.Builder
+                    .obtain(block.translatedText, 0, block.translatedText.length, textPaint, innerW)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setIncludePad(false)
+                    .build()
+            }
+            val yOffset = top + ((boxH - finalLayout.height) / 2f).coerceAtLeast(2f)
+            canvas.withTranslation(left + 4f, yOffset) {
+                finalLayout.draw(this)
+            }
+        }
+        return out
+    }
+
+    suspend fun exportTranslatedCbz(
+        context: Context,
+        manga: Manga,
+        chapter: Chapter,
+        source: MangaSource,
+        downloadProvider: MangaDownloadProvider = Injekt.get(),
+        storageManager: StorageManager = Injekt.get(),
+    ): TranslatedCbzExportResult = withContext(Dispatchers.IO) {
+        val chapterFile = downloadProvider.findChapterDir(
+            chapterName = chapter.name,
+            chapterScanlator = chapter.scanlator,
+            mangaTitle = manga.title,
+            source = source,
+        ) ?: throw IllegalStateException("Downloaded chapter not found")
+
+        val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "avif", "jxl", "heif", "heic", "bmp")
+        val imageEntries = mutableListOf<Pair<String, ByteArray>>()
+        val otherEntries = mutableListOf<Pair<String, ByteArray>>()
+
+        if (chapterFile.isFile) {
+            ZipInputStream(chapterFile.openInputStream()).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory) {
+                        val bytes = zis.readBytes()
+                        val ext = entry.name.substringAfterLast('.', "").lowercase()
+                        if (ext in imageExtensions) {
+                            imageEntries.add(entry.name to bytes)
+                        } else {
+                            otherEntries.add(entry.name to bytes)
+                        }
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+        } else {
+            chapterFile.listFiles()?.forEach { file ->
+                if (file.isFile) {
+                    val name = file.name ?: return@forEach
+                    val bytes = file.openInputStream().use { it.readBytes() }
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    if (ext in imageExtensions) {
+                        imageEntries.add(name to bytes)
+                    } else {
+                        otherEntries.add(name to bytes)
+                    }
+                }
+            }
+        }
+
+        imageEntries.sortBy { it.first }
+        val chId = chapter.id
+        var bakedPages = 0
+        val processedImages = imageEntries.mapIndexed { idx, (name, bytes) ->
+            val key = "${chId}_$idx"
+            val cached = getCachedForPage(context, key)
+            if (cached != null && cached.blocks.isNotEmpty()) {
+                val decoded = decodePageBitmap(bytes)
+                val baked = bakeTranslationsIntoBitmap(decoded, cached)
+                if (decoded !== baked) {
+                    decoded.recycle()
+                }
+                val baos = ByteArrayOutputStream()
+                baked.compress(Bitmap.CompressFormat.JPEG, 92, baos)
+                baked.recycle()
+                bakedPages++
+                val baseName = name.substringBeforeLast('.', name)
+                "$baseName.jpg" to baos.toByteArray()
+            } else {
+                name to bytes
+            }
+        }
+
+        if (bakedPages == 0) {
+            return@withContext TranslatedCbzExportResult(
+                exportedFile = null,
+                bakedPages = 0,
+                totalPages = imageEntries.size,
+            )
+        }
+
+        val downloadsDir = storageManager.getDownloadsDirectory()
+            ?: throw IllegalStateException("Downloads directory is not configured")
+        val translatedRoot = downloadsDir.createDirectory("Translated")
+            ?: throw IllegalStateException("Unable to create Translated directory")
+        val mangaOutDir = translatedRoot.createDirectory(DiskUtil.buildValidFilename(manga.title))
+            ?: throw IllegalStateException("Unable to create manga export directory")
+        val chapterBase = downloadProvider.getChapterDirName(chapter.name, chapter.scanlator)
+        val outName = "$chapterBase [Translated].cbz"
+        mangaOutDir.findFile(outName)?.delete()
+        val outFile = mangaOutDir.createFile(outName)
+            ?: throw IllegalStateException("Unable to create exported CBZ file")
+
+        ZipOutputStream(BufferedOutputStream(outFile.openOutputStream())).use { zos ->
+            (processedImages + otherEntries).forEach { (entryName, bytes) ->
+                zos.putNextEntry(ZipEntry(entryName))
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+        }
+
+        TranslatedCbzExportResult(
+            exportedFile = outFile,
+            bakedPages = bakedPages,
+            totalPages = imageEntries.size,
+        )
     }
 }

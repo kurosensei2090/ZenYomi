@@ -45,6 +45,7 @@ enum class ChapterDownloadAction {
     CANCEL,
     DELETE,
     TRANSLATE,
+    EXPORT_TRANSLATED_CBZ,
     DELETE_TRANSLATION,
 }
 
@@ -218,6 +219,13 @@ private fun DownloadedIndicator(
                 text = { Text(text = stringResource(MR.strings.zenyomi_action_translate_chapter)) },
                 onClick = {
                     onClick(ChapterDownloadAction.TRANSLATE)
+                    isMenuExpanded = false
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(text = "Export translated CBZ") },
+                onClick = {
+                    onClick(ChapterDownloadAction.EXPORT_TRANSLATED_CBZ)
                     isMenuExpanded = false
                 },
             )

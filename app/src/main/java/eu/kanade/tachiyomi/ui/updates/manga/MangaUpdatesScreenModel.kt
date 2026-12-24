@@ -177,6 +177,7 @@ class MangaUpdatesScreenModel(
                     deleteChapters(items)
                 }
                 ChapterDownloadAction.TRANSLATE -> Unit
+                ChapterDownloadAction.EXPORT_TRANSLATED_CBZ -> Unit
                 ChapterDownloadAction.DELETE_TRANSLATION -> {
                     val chapterId = items.firstOrNull()?.update?.chapterId ?: return@launch
                     MangaPanelTranslator.clearChapterTranslationsById(Injekt.get<Application>(), chapterId)

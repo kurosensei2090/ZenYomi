@@ -760,6 +760,11 @@ class MangaScreenModel(
                     ?: return
                 translateDownloadedChapter(chapter)
             }
+            ChapterDownloadAction.EXPORT_TRANSLATED_CBZ -> {
+                val chapter = items.firstOrNull { it.downloadState == MangaDownload.State.DOWNLOADED }?.chapter
+                    ?: return
+                exportTranslatedCbz(chapter)
+            }
             ChapterDownloadAction.DELETE_TRANSLATION -> {
                 val chapter = items.firstOrNull()?.chapter ?: return
                 MangaPanelTranslator.clearChapterTranslationsById(context, chapter.id)
@@ -778,6 +783,31 @@ class MangaScreenModel(
     private fun translateDownloadedChapter(chapter: Chapter) {
         val state = successState ?: return
         translateDownloadedChapters(state, listOf(chapter))
+    }
+
+    private fun exportTranslatedCbz(chapter: Chapter) {
+        val state = successState ?: return
+        screenModelScope.launchIO {
+            try {
+                val result = MangaPanelTranslator.exportTranslatedCbz(
+                    context = context,
+                    manga = state.manga,
+                    chapter = chapter,
+                    source = state.source,
+                )
+                withUIContext {
+                    if (result.exportedFile == null || result.bakedPages == 0) {
+                        context.toast("Translate the chapter first before exporting CBZ")
+                    } else {
+                        context.toast("Exported translated CBZ (${result.bakedPages}/${result.totalPages} pages) to Translated/${state.manga.title}")
+                    }
+                }
+            } catch (e: Exception) {
+                withUIContext {
+                    context.toast("Export failed: ${e.message ?: "Unknown error"}")
+                }
+            }
+        }
     }
 
     fun translateAllDownloadedChapters() {
