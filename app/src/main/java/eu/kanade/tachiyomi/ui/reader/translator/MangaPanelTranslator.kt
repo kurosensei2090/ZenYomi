@@ -36,6 +36,7 @@ import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import kotlinx.coroutines.CoroutineScope
@@ -214,6 +215,8 @@ object MangaPanelTranslator {
             PageTranslationResult(w, h, list).also { res ->
                 _translationsState.update { it + (key to res) }
             }
+        }.onFailure {
+            runCatching { file.delete() }
         }.getOrNull()
     }
 
@@ -505,15 +508,22 @@ object MangaPanelTranslator {
                             currentCoroutineContext().ensureActive()
                             val key = pageKey(page)
                             if (getCachedForPage(appContext, key) == null) {
-                                try {
-                                    withTimeout(45_000L) {
-                                        translatePage(appContext, page, script, targetLang, client)
+                                var pageDone = false
+                                for (attempt in 0..1) {
+                                    if (pageDone) break
+                                    try {
+                                        withTimeout(45_000L) {
+                                            translatePage(appContext, page, script, targetLang, client)
+                                        }
+                                        translatedCount++
+                                        pageDone = true
+                                    } catch (_: TimeoutCancellationException) {
+                                        if (attempt == 0) delay(500L)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Throwable) {
+                                        if (attempt == 0) delay(500L)
                                     }
-                                    translatedCount++
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Throwable) {
-                                    // Continue translating remaining pages if one page fails or times out
                                 }
                             } else {
                                 translatedCount++
