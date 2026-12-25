@@ -9,6 +9,7 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -70,6 +71,7 @@ import uy.kohesive.injekt.api.get
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
@@ -676,6 +678,16 @@ object MangaPanelTranslator {
     private fun decodePageBitmap(bytes: ByteArray): Bitmap {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { return it }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching {
+                val source = android.graphics.ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+                android.graphics.ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                    decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                    decoder.isMutableRequired = true
+                }
+            }.getOrNull()?.let { return it }
+        }
+
         val decoder = bytes.inputStream().use { stream ->
             ImageDecoder.newInstance(stream)
         }
@@ -906,28 +918,47 @@ object MangaPanelTranslator {
                 if (ownsBmp) invBmp.recycle()
             }
         }
-        val combined = normalBlocks.toMutableList()
-        for (ib in invertedBlocks) {
-            val overlapsNormal = normalBlocks.any { nb ->
-                val ix = max(nb.x, ib.x)
-                val iy = max(nb.y, ib.y)
-                val ir = min(nb.x + nb.width, ib.x + ib.width)
-                val ibot = min(nb.y + nb.height, ib.y + ib.height)
-                if (ir <= ix || ibot <= iy) return@any false
-                val interArea = (ir - ix) * (ibot - iy)
-                val minArea = min(nb.width * nb.height, ib.width * ib.height).coerceAtLeast(1f)
-                interArea / minArea > 0.3f
-            }
-            if (!overlapsNormal && ib.originalText.length >= 2) {
-                combined.add(ib)
+        val stylizedBlocks = run {
+            val (styBmp, invScale, ownsBmp) = prepareTileForOcr(tile, invert = false, highContrast = true)
+            try {
+                val vt = runCatching {
+                    Tasks.await(recognizer.process(InputImage.fromBitmap(styBmp, 0)), 15, TimeUnit.SECONDS)
+                }.getOrNull() ?: return@run emptyList()
+                extractBlocksFromVisionText(vt, fullBitmap, xOffset = xOffset, yOffset = yOffset, invScale = invScale, isInverted = false)
+            } finally {
+                if (ownsBmp) styBmp.recycle()
             }
         }
+        val combined = normalBlocks.toMutableList()
+        fun addNonOverlapping(candidates: List<TranslatedPanelBlock>) {
+            for (cand in candidates) {
+                val overlapsExisting = combined.any { existing ->
+                    val ix = max(existing.x, cand.x)
+                    val iy = max(existing.y, cand.y)
+                    val ir = min(existing.x + existing.width, cand.x + cand.width)
+                    val ibot = min(existing.y + existing.height, cand.y + cand.height)
+                    if (ir <= ix || ibot <= iy) return@any false
+                    val interArea = (ir - ix) * (ibot - iy)
+                    val minArea = min(existing.width * existing.height, cand.width * cand.height).coerceAtLeast(1f)
+                    interArea / minArea > 0.3f
+                }
+                if (!overlapsExisting && cand.originalText.length >= 2) {
+                    combined.add(cand)
+                }
+            }
+        }
+        addNonOverlapping(invertedBlocks)
+        addNonOverlapping(stylizedBlocks)
         return combined
     }
 
-    private fun prepareTileForOcr(source: Bitmap, invert: Boolean = false): Triple<Bitmap, Float, Boolean> {
+    private fun prepareTileForOcr(
+        source: Bitmap,
+        invert: Boolean = false,
+        highContrast: Boolean = false,
+    ): Triple<Bitmap, Float, Boolean> {
         val scale = if (source.width < 1200) {
-            (1600f / source.width.coerceAtLeast(1)).coerceIn(1.25f, 2.0f)
+            (1800f / source.width.coerceAtLeast(1)).coerceIn(1.35f, 2.4f)
         } else {
             1f
         }
@@ -935,28 +966,46 @@ object MangaPanelTranslator {
         val targetH = (source.height * scale).toInt().coerceAtLeast(1)
         val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val cm = if (invert) {
-            val contrast = 1.2f
-            val translate = (0.5f * contrast + 0.5f) * 255f
-            ColorMatrix(
-                floatArrayOf(
-                    -contrast, 0f, 0f, 0f, translate,
-                    0f, -contrast, 0f, 0f, translate,
-                    0f, 0f, -contrast, 0f, translate,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            )
-        } else {
-            val contrast = 1.2f
-            val translate = (-0.5f * contrast + 0.5f) * 255f
-            ColorMatrix(
-                floatArrayOf(
-                    contrast, 0f, 0f, 0f, translate,
-                    0f, contrast, 0f, 0f, translate,
-                    0f, 0f, contrast, 0f, translate,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            )
+        val cm = when {
+            invert -> {
+                val contrast = 1.25f
+                val translate = (0.5f * contrast + 0.5f) * 255f
+                ColorMatrix(
+                    floatArrayOf(
+                        -contrast, 0f, 0f, 0f, translate,
+                        0f, -contrast, 0f, 0f, translate,
+                        0f, 0f, -contrast, 0f, translate,
+                        0f, 0f, 0f, 1f, 0f,
+                    ),
+                )
+            }
+            highContrast -> {
+                val gray = ColorMatrix().apply { setSaturation(0f) }
+                val contrast = 1.55f
+                val translate = (-0.5f * contrast + 0.5f) * 255f
+                val boost = ColorMatrix(
+                    floatArrayOf(
+                        contrast, 0f, 0f, 0f, translate,
+                        0f, contrast, 0f, 0f, translate,
+                        0f, 0f, contrast, 0f, translate,
+                        0f, 0f, 0f, 1f, 0f,
+                    ),
+                )
+                gray.postConcat(boost)
+                gray
+            }
+            else -> {
+                val contrast = 1.2f
+                val translate = (-0.5f * contrast + 0.5f) * 255f
+                ColorMatrix(
+                    floatArrayOf(
+                        contrast, 0f, 0f, 0f, translate,
+                        0f, contrast, 0f, 0f, translate,
+                        0f, 0f, contrast, 0f, translate,
+                        0f, 0f, 0f, 1f, 0f,
+                    ),
+                )
+            }
         }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             colorFilter = ColorMatrixColorFilter(cm)
@@ -1539,24 +1588,34 @@ object MangaPanelTranslator {
             }
         }
 
-        imageEntries.sortBy { it.first }
+        val numRegex = Regex("\\d+")
+        imageEntries.sortBy { (name, _) ->
+            numRegex.replace(name.lowercase()) { m -> m.value.padStart(8, '0') }
+        }
         val chId = chapter.id
         var bakedPages = 0
         val processedImages = imageEntries.mapIndexed { idx, (name, bytes) ->
             val key = "${chId}_$idx"
             val cached = getCachedForPage(context, key)
             if (cached != null && cached.blocks.isNotEmpty()) {
-                val decoded = decodePageBitmap(bytes)
-                val baked = bakeTranslationsIntoBitmap(decoded, cached)
-                if (decoded !== baked) {
-                    decoded.recycle()
+                val exported = runCatching {
+                    val decoded = decodePageBitmap(bytes)
+                    val baked = bakeTranslationsIntoBitmap(decoded, cached)
+                    if (decoded !== baked) {
+                        decoded.recycle()
+                    }
+                    val baos = ByteArrayOutputStream()
+                    baked.compress(Bitmap.CompressFormat.JPEG, 92, baos)
+                    baked.recycle()
+                    val baseName = name.substringBeforeLast('.', name)
+                    "$baseName.jpg" to baos.toByteArray()
+                }.getOrNull()
+                if (exported != null) {
+                    bakedPages++
+                    exported
+                } else {
+                    name to bytes
                 }
-                val baos = ByteArrayOutputStream()
-                baked.compress(Bitmap.CompressFormat.JPEG, 92, baos)
-                baked.recycle()
-                bakedPages++
-                val baseName = name.substringBeforeLast('.', name)
-                "$baseName.jpg" to baos.toByteArray()
             } else {
                 name to bytes
             }

@@ -6,10 +6,14 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.1.2] - 2026-12-24
 
-### 🌟 Overview of Release 1.1.2 (Build 181)
-ZenYomi v1.1.2 adds persistent per-chapter translation badges (`文A %`) on manga chapter rows, switches the downloaded chapter menu to **Re-translate chapter** (`إعادة ترجمة الفصل` in Arabic) when translations already exist, and tracks per-chapter translation percentage (#103, Build 181).
+### 🌟 Overview of Release 1.1.2 (Builds 181 – 182)
+ZenYomi v1.1.2 adds persistent per-chapter translation badges (`文A %`) on manga chapter rows, switches the downloaded chapter menu to **Re-translate chapter** (`إعادة ترجمة الفصل` in Arabic) when translations already exist, and tracks per-chapter translation percentage (#103, Build 181), plus adds Android native `ImageDecoder` fallback, natural page-order sorting, and per-page error resilience in **Export translated CBZ**, alongside a high-contrast stylized-font OCR pass for distorted manga/manhwa lettering (#101, Build 182).
 
 ### 🎨 New Features & Changes
+- **Native ImageDecoder Fallback, Safe CBZ Export & Stylized Font OCR (Issue #101, Build 182)**:
+  - Added Android platform `android.graphics.ImageDecoder` (API 28+, software-allocated) as a fallback in `MangaPanelTranslator.decodePageBitmap()` to fix `"Export failed: Unable to decode page image"` on modern image formats.
+  - Updated `exportTranslatedCbz()` to sort pages in natural numeric order and preserve original page bytes if any individual page fails decoding.
+  - Added a `1.55f` high-contrast grayscale stylized-font OCR pass (`prepareTileForOcr`) and increased upscaling up to `2.4x` on smaller tiles to improve recognition of distorted manga/manhwa fonts.
 - **Chapter Translation Badge, Percentage & Re-translate Menu (Issue #103, Build 181)**:
   - Added persistent `ChapterTranslationStats` tracking (`chapter_meta_<id>.json` + `chapterStatsMap`) in `MangaPanelTranslator`.
   - Added a `文A <percent>%` pill badge on translated chapter rows (`MangaChapterListItem`) to clearly distinguish translated chapters from plain downloaded chapters and show partial vs. 100% progress.
