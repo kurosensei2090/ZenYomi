@@ -105,6 +105,7 @@ import xyz.zenyomi.desktop.ui.components.GlassFilterPill
 import xyz.zenyomi.desktop.ui.components.GlassSearchField
 import xyz.zenyomi.desktop.ui.components.GlassSurface
 import xyz.zenyomi.desktop.ui.customweb.DesktopCustomWebSitesScreen
+import xyz.zenyomi.desktop.ui.onboarding.DesktopOnboardingScreen
 import xyz.zenyomi.desktop.ui.player.DesktopPlayerScreen
 import xyz.zenyomi.desktop.ui.reader.DesktopReaderScreen
 import xyz.zenyomi.desktop.ui.settings.DesktopSettingsScreen
@@ -165,6 +166,9 @@ fun DesktopApp(
 
     val playerDefaultSpeedPref = remember { preferenceStore.getFloat("player_default_speed", 1.0f) }
     val playerDefaultSpeed by playerDefaultSpeedPref.changes().collectAsState(initial = playerDefaultSpeedPref.get())
+
+    val onboardingCompletePref = remember { preferenceStore.getBoolean("onboarding_complete", false) }
+    val onboardingComplete by onboardingCompletePref.changes().collectAsState(initial = onboardingCompletePref.get())
 
     val showLabelsPref = remember { preferenceStore.getBoolean("nav_show_labels", true) }
     val showLabels by showLabelsPref.changes().collectAsState(initial = showLabelsPref.get())
@@ -229,7 +233,13 @@ fun DesktopApp(
                     titleBar?.invoke(logoBitmap)
                 }
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    when (val media = activeMedia) {
+                    if (!onboardingComplete) {
+                        DesktopOnboardingScreen(
+                            preferenceStore = preferenceStore,
+                            logoBitmap = logoBitmap,
+                            onComplete = { onboardingCompletePref.set(true) },
+                        )
+                    } else when (val media = activeMedia) {
                 is ActiveMedia.Reading -> {
                     DesktopReaderScreen(
                         seriesTitle = media.seriesTitle,

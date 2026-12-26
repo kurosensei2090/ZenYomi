@@ -223,6 +223,12 @@ private fun GeneralSettingsContent(store: PreferenceStore) {
             checked = confirmExit,
             onCheckedChange = { confirmExitPref.set(it) },
         )
+        OutlinedButton(
+            shape = RoundedCornerShape(20.dp),
+            onClick = { store.getBoolean("onboarding_complete", false).set(false) },
+        ) {
+            Text("Run first-time setup wizard again")
+        }
     }
 }
 
