@@ -92,6 +92,7 @@ import xyz.zenyomi.desktop.data.LocalMangaSeries
 import xyz.zenyomi.desktop.extension.DesktopExtensionManager
 import xyz.zenyomi.desktop.ui.browse.BrowseSubTab
 import xyz.zenyomi.desktop.ui.browse.DesktopBrowseScreen
+import xyz.zenyomi.desktop.ui.components.DesktopTitleBar
 import xyz.zenyomi.desktop.ui.components.GlassFilterPill
 import xyz.zenyomi.desktop.ui.components.GlassSearchField
 import xyz.zenyomi.desktop.ui.components.GlassSurface
@@ -130,6 +131,7 @@ private sealed interface ActiveMedia {
 fun DesktopApp(
     isFullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
+    titleBar: (@Composable (ImageBitmap?) -> Unit)? = null,
     preferenceStore: PreferenceStore = remember { DesktopPreferenceStore() },
     extensionManager: DesktopExtensionManager = remember { DesktopExtensionManager() },
 ) {
@@ -195,7 +197,12 @@ fun DesktopApp(
         isAmoled = amoledDark,
     ) {
         Surface(modifier = Modifier.fillMaxSize()) {
-            when (val media = activeMedia) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (!isFullscreen) {
+                    titleBar?.invoke(logoBitmap)
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (val media = activeMedia) {
                 is ActiveMedia.Reading -> {
                     DesktopReaderScreen(
                         seriesTitle = media.seriesTitle,
@@ -358,6 +365,8 @@ fun DesktopApp(
                 }
             }
         }
+    }
+}
     }
 }
 

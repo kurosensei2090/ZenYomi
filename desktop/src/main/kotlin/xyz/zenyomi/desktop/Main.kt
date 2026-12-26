@@ -11,6 +11,7 @@ import androidx.compose.ui.window.rememberWindowState
 import org.jetbrains.skia.Image
 import xyz.zenyomi.desktop.data.DesktopDatabase
 import xyz.zenyomi.desktop.ui.DesktopApp
+import xyz.zenyomi.desktop.ui.components.DesktopTitleBar
 
 fun main() = application {
     val database = DesktopDatabase()
@@ -21,14 +22,17 @@ fun main() = application {
         }
     }
 
+    fun closeApp() {
+        database.close()
+        exitApplication()
+    }
+
     Window(
-        onCloseRequest = {
-            database.close()
-            exitApplication()
-        },
+        onCloseRequest = ::closeApp,
         state = windowState,
         title = "ZenYomi",
         icon = windowIcon,
+        undecorated = true,
     ) {
         DesktopApp(
             isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
@@ -38,6 +42,22 @@ fun main() = application {
                 } else {
                     WindowPlacement.Fullscreen
                 }
+            },
+            titleBar = { logoBitmap ->
+                DesktopTitleBar(
+                    logoBitmap = logoBitmap,
+                    title = "ZenYomi",
+                    isMaximized = windowState.placement == WindowPlacement.Maximized,
+                    onMinimize = { windowState.isMinimized = true },
+                    onToggleMaximize = {
+                        windowState.placement = if (windowState.placement == WindowPlacement.Maximized) {
+                            WindowPlacement.Floating
+                        } else {
+                            WindowPlacement.Maximized
+                        }
+                    },
+                    onClose = ::closeApp,
+                )
             },
         )
     }
