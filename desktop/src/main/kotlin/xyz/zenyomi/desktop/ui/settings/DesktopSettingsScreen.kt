@@ -220,6 +220,9 @@ private fun AppearanceSettingsContent(store: PreferenceStore) {
     val showLabelsPref = remember { store.getBoolean("nav_show_labels", true) }
     val showLabels by showLabelsPref.changes().collectAsState(initial = showLabelsPref.get())
 
+    val floatingGlassNavPref = remember { store.getBoolean("floating_glass_nav", true) }
+    val floatingGlassNav by floatingGlassNavPref.changes().collectAsState(initial = floatingGlassNavPref.get())
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("App theme", style = MaterialTheme.typography.titleSmall)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -275,6 +278,12 @@ private fun AppearanceSettingsContent(store: PreferenceStore) {
             subtitle = "Use pure black backgrounds in dark mode",
             checked = amoled,
             onCheckedChange = { amoledPref.set(it) },
+        )
+        SwitchSettingItem(
+            title = "Floating Glass Navigation",
+            subtitle = "Use frosted liquid-glass styling for navigation, search, and detail panels",
+            checked = floatingGlassNav,
+            onCheckedChange = { floatingGlassNavPref.set(it) },
         )
         SwitchSettingItem(
             title = "Navigation rail labels",

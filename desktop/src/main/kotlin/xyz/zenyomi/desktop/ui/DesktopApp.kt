@@ -68,6 +68,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -91,6 +92,9 @@ import xyz.zenyomi.desktop.data.LocalMangaSeries
 import xyz.zenyomi.desktop.extension.DesktopExtensionManager
 import xyz.zenyomi.desktop.ui.browse.BrowseSubTab
 import xyz.zenyomi.desktop.ui.browse.DesktopBrowseScreen
+import xyz.zenyomi.desktop.ui.components.GlassFilterPill
+import xyz.zenyomi.desktop.ui.components.GlassSearchField
+import xyz.zenyomi.desktop.ui.components.GlassSurface
 import xyz.zenyomi.desktop.ui.customweb.DesktopCustomWebSitesScreen
 import xyz.zenyomi.desktop.ui.player.DesktopPlayerScreen
 import xyz.zenyomi.desktop.ui.reader.DesktopReaderScreen
@@ -150,6 +154,9 @@ fun DesktopApp(
     val showLabelsPref = remember { preferenceStore.getBoolean("nav_show_labels", true) }
     val showLabels by showLabelsPref.changes().collectAsState(initial = showLabelsPref.get())
 
+    val floatingGlassNavPref = remember { preferenceStore.getBoolean("floating_glass_nav", true) }
+    val floatingGlassNav by floatingGlassNavPref.changes().collectAsState(initial = floatingGlassNavPref.get())
+
     val incognitoPref = remember { preferenceStore.getBoolean("incognito_mode", false) }
     val incognitoMode by incognitoPref.changes().collectAsState(initial = incognitoPref.get())
 
@@ -207,52 +214,64 @@ fun DesktopApp(
                 }
                 null -> {
                     Row(modifier = Modifier.fillMaxSize()) {
-                        NavigationRail(
-                            modifier = Modifier.fillMaxHeight(),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            header = {
-                                if (logoBitmap != null) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.padding(vertical = 12.dp),
-                                    ) {
-                                        Image(
-                                            bitmap = logoBitmap,
-                                            contentDescription = "ZenYomi Logo",
-                                            modifier = Modifier.size(44.dp),
-                                        )
-                                        Text(
-                                            text = "ZenYomi",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            modifier = Modifier.padding(top = 4.dp),
-                                        )
+                        val railContent: @Composable () -> Unit = {
+                            NavigationRail(
+                                modifier = Modifier.fillMaxHeight(),
+                                containerColor = if (floatingGlassNav) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+                                header = {
+                                    if (logoBitmap != null) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier.padding(vertical = 12.dp),
+                                        ) {
+                                            Image(
+                                                bitmap = logoBitmap,
+                                                contentDescription = "ZenYomi Logo",
+                                                modifier = Modifier.size(44.dp),
+                                            )
+                                            Text(
+                                                text = "ZenYomi",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                modifier = Modifier.padding(top = 4.dp),
+                                            )
+                                        }
                                     }
-                                }
-                            },
-                        ) {
-                            val navItems = listOf(
-                                Triple(DesktopTab.ANIME, Icons.Default.Movie, "Anime"),
-                                Triple(DesktopTab.MANGA, Icons.AutoMirrored.Filled.MenuBook, "Manga"),
-                                Triple(DesktopTab.UPDATES, Icons.Default.Update, "Updates"),
-                                Triple(DesktopTab.HISTORY, Icons.Default.History, "History"),
-                                Triple(DesktopTab.BROWSE, Icons.Default.Explore, "Browse"),
-                                Triple(DesktopTab.MORE, Icons.Default.MoreHoriz, "More"),
-                            )
-                            navItems.forEach { (tab, icon, label) ->
-                                NavigationRailItem(
-                                    selected = !showSettings && !showCustomWebSites && currentTab == tab,
-                                    onClick = {
-                                        showSettings = false
-                                        showCustomWebSites = false
-                                        currentTab = tab
-                                    },
-                                    icon = { Icon(icon, contentDescription = label) },
-                                    label = if (showLabels) { { Text(label) } } else null,
+                                },
+                            ) {
+                                val navItems = listOf(
+                                    Triple(DesktopTab.ANIME, Icons.Default.Movie, "Anime"),
+                                    Triple(DesktopTab.MANGA, Icons.AutoMirrored.Filled.MenuBook, "Manga"),
+                                    Triple(DesktopTab.UPDATES, Icons.Default.Update, "Updates"),
+                                    Triple(DesktopTab.HISTORY, Icons.Default.History, "History"),
+                                    Triple(DesktopTab.BROWSE, Icons.Default.Explore, "Browse"),
+                                    Triple(DesktopTab.MORE, Icons.Default.MoreHoriz, "More"),
                                 )
+                                navItems.forEach { (tab, icon, label) ->
+                                    NavigationRailItem(
+                                        selected = !showSettings && !showCustomWebSites && currentTab == tab,
+                                        onClick = {
+                                            showSettings = false
+                                            showCustomWebSites = false
+                                            currentTab = tab
+                                        },
+                                        icon = { Icon(icon, contentDescription = label) },
+                                        label = if (showLabels) { { Text(label) } } else null,
+                                    )
+                                }
                             }
                         }
 
-                        VerticalDivider(modifier = Modifier.fillMaxHeight().padding(vertical = 8.dp))
+                        if (floatingGlassNav) {
+                            GlassSurface(
+                                isDark = darkMode,
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier.fillMaxHeight().padding(12.dp),
+                                content = railContent,
+                            )
+                        } else {
+                            railContent()
+                            VerticalDivider(modifier = Modifier.fillMaxHeight().padding(vertical = 8.dp))
+                        }
 
                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             if (showSettings) {
@@ -294,6 +313,8 @@ fun DesktopApp(
                                     DesktopTab.ANIME -> LocalAnimeTab(
                                         columns = libraryColumns,
                                         showBadges = showBadges,
+                                        isDark = darkMode,
+                                        floatingGlass = floatingGlassNav,
                                         onOpenEpisode = { seriesTitle, episode ->
                                             recordHistory(seriesTitle, episode.title)
                                             activeMedia = ActiveMedia.Watching(seriesTitle, episode)
@@ -302,6 +323,8 @@ fun DesktopApp(
                                     DesktopTab.MANGA -> LocalMangaTab(
                                         columns = libraryColumns,
                                         showBadges = showBadges,
+                                        isDark = darkMode,
+                                        floatingGlass = floatingGlassNav,
                                         onOpenChapter = { seriesTitle, chapter ->
                                             recordHistory(seriesTitle, chapter.title)
                                             activeMedia = ActiveMedia.Reading(seriesTitle, chapter)
@@ -419,10 +442,13 @@ private fun LibraryCoverCard(
 private fun LocalMangaTab(
     columns: Int,
     showBadges: Boolean,
+    isDark: Boolean,
+    floatingGlass: Boolean,
     onOpenChapter: (String, LocalMangaChapter) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
+    var archivesOnly by remember { mutableStateOf(false) }
     var seriesList by remember { mutableStateOf<List<LocalMangaSeries>>(emptyList()) }
     var selectedSeries by remember { mutableStateOf<LocalMangaSeries?>(null) }
 
@@ -438,8 +464,10 @@ private fun LocalMangaTab(
 
     LaunchedEffect(Unit) { refresh() }
 
-    val filtered = remember(seriesList, query) {
-        if (query.isBlank()) seriesList else seriesList.filter { it.title.contains(query, ignoreCase = true) }
+    val filtered = remember(seriesList, query, archivesOnly) {
+        seriesList
+            .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
+            .filter { !archivesOnly || it.chapters.any { ch -> ch.isArchive } }
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
@@ -453,12 +481,26 @@ private fun LocalMangaTab(
                 Text("Folder: ${DesktopPaths.localMangaDir}", style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search manga...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
+                GlassSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "Search manga...",
+                    isDark = isDark,
+                    modifier = Modifier.size(width = 240.dp, height = 42.dp),
+                )
+                GlassFilterPill(
+                    selected = !archivesOnly,
+                    label = "All",
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    isDark = isDark,
+                    onClick = { archivesOnly = false },
+                )
+                GlassFilterPill(
+                    selected = archivesOnly,
+                    label = "CBZ/ZIP",
+                    icon = Icons.Default.FolderOpen,
+                    isDark = isDark,
+                    onClick = { archivesOnly = true },
                 )
                 OutlinedButton(onClick = { openPathInExplorer(DesktopPaths.localMangaDir) }) {
                     Icon(Icons.Default.FolderOpen, contentDescription = null)
@@ -516,33 +558,62 @@ private fun LocalMangaTab(
                 }
 
                 if (active != null) {
-                    Card(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                            Text(active.title, style = MaterialTheme.typography.titleLarge)
-                            Text(
-                                text = "${active.chapters.size} chapters • Local Manga",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            val firstChapter = active.chapters.firstOrNull()
-                            if (firstChapter != null) {
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Button(onClick = { onOpenChapter(active.title, firstChapter) }) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                    Text("Start Reading", modifier = Modifier.padding(start = 6.dp))
+                    val activeCover = remember(active.directory) {
+                        active.chapters.firstOrNull()?.let { ch ->
+                            runCatching {
+                                LocalLibraryScanner.loadChapterPages(ch).firstOrNull()?.let { bytes ->
+                                    SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
                                 }
+                            }.getOrNull()
+                        }
+                    }
+                    val detailContent: @Composable () -> Unit = {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (activeCover != null) {
+                                Image(
+                                    bitmap = activeCover,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    alpha = 0.16f,
+                                    modifier = Modifier.fillMaxWidth().height(160.dp).blur(14.dp),
+                                )
                             }
-                            Spacer(modifier = Modifier.height(12.dp))
-                            LazyColumn {
-                                items(active.chapters) { chapter ->
-                                    ListItem(
-                                        headlineContent = { Text(chapter.title) },
-                                        supportingContent = { Text(if (chapter.isArchive) "Archive" else "Image Folder") },
-                                        modifier = Modifier.clickable { onOpenChapter(active.title, chapter) },
-                                    )
+                            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                                Text(active.title, style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    text = "${active.chapters.size} chapters • Local Manga",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                val firstChapter = active.chapters.firstOrNull()
+                                if (firstChapter != null) {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Button(onClick = { onOpenChapter(active.title, firstChapter) }) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                        Text("Start Reading", modifier = Modifier.padding(start = 6.dp))
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                LazyColumn {
+                                    items(active.chapters) { chapter ->
+                                        ListItem(
+                                            headlineContent = { Text(chapter.title) },
+                                            supportingContent = { Text(if (chapter.isArchive) "Archive" else "Image Folder") },
+                                            modifier = Modifier.clickable { onOpenChapter(active.title, chapter) },
+                                        )
+                                    }
                                 }
                             }
                         }
+                    }
+                    if (floatingGlass) {
+                        GlassSurface(
+                            isDark = isDark,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            content = detailContent,
+                        )
+                    } else {
+                        Card(modifier = Modifier.weight(1f).fillMaxHeight(), content = { detailContent() })
                     }
                 }
             }
@@ -554,6 +625,8 @@ private fun LocalMangaTab(
 private fun LocalAnimeTab(
     columns: Int,
     showBadges: Boolean,
+    isDark: Boolean,
+    floatingGlass: Boolean,
     onOpenEpisode: (String, LocalAnimeEpisode) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -588,12 +661,12 @@ private fun LocalAnimeTab(
                 Text("Folder: ${DesktopPaths.localAnimeDir}", style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search videos...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
+                GlassSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "Search videos...",
+                    isDark = isDark,
+                    modifier = Modifier.size(width = 240.dp, height = 42.dp),
                 )
                 OutlinedButton(onClick = { openPathInExplorer(DesktopPaths.localAnimeDir) }) {
                     Icon(Icons.Default.FolderOpen, contentDescription = null)
@@ -642,7 +715,7 @@ private fun LocalAnimeTab(
                 }
 
                 if (active != null) {
-                    Card(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    val detailContent: @Composable () -> Unit = {
                         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                             Text(active.title, style = MaterialTheme.typography.titleLarge)
                             Text(
@@ -669,6 +742,15 @@ private fun LocalAnimeTab(
                                 }
                             }
                         }
+                    }
+                    if (floatingGlass) {
+                        GlassSurface(
+                            isDark = isDark,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            content = detailContent,
+                        )
+                    } else {
+                        Card(modifier = Modifier.weight(1f).fillMaxHeight(), content = { detailContent() })
                     }
                 }
             }
