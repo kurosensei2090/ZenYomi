@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import tachiyomi.core.common.preference.PreferenceStore
 import xyz.zenyomi.desktop.data.DesktopPaths
+import xyz.zenyomi.desktop.ui.components.DesktopFolderPickerDialog
 import xyz.zenyomi.desktop.ui.components.GlassSurface
 import xyz.zenyomi.desktop.ui.player.DesktopPlayerController
 import xyz.zenyomi.desktop.ui.settings.openPathInExplorer
@@ -61,7 +62,6 @@ import xyz.zenyomi.desktop.ui.theme.resolveDesktopColorScheme
 import java.awt.Desktop
 import java.nio.file.Files
 import java.nio.file.Paths
-import javax.swing.JFileChooser
 
 private enum class OnboardingStepKind(val title: String) {
     THEME("Theme & Appearance"),
@@ -294,6 +294,9 @@ private fun OnboardingThemeStep(store: PreferenceStore) {
 private fun OnboardingStorageStep(store: PreferenceStore) {
     val storagePref = remember { store.getString("base_storage_dir", DesktopPaths.dataDir.toString()) }
     val selectedDir by storagePref.changes().collectAsState(initial = storagePref.get())
+    val darkModePref = remember { store.getBoolean("dark_mode", true) }
+    val darkMode by darkModePref.changes().collectAsState(initial = darkModePref.get())
+    var showPicker by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -314,28 +317,10 @@ private fun OnboardingStorageStep(store: PreferenceStore) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
                 shape = RoundedCornerShape(20.dp),
-                onClick = {
-                    val chooser = JFileChooser(selectedDir).apply {
-                        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                        dialogTitle = "Select ZenYomi Storage Folder"
-                    }
-                    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                        val chosen = chooser.selectedFile.toPath()
-                        runCatching {
-                            Files.createDirectories(chosen.resolve("local"))
-                            Files.createDirectories(chosen.resolve("localanime"))
-                            Files.createDirectories(chosen.resolve("extensions"))
-                        }.onSuccess {
-                            storagePref.set(chosen.toAbsolutePath().toString())
-                            statusText = "Folder configured and subfolders created."
-                        }.onFailure { err ->
-                            statusText = "Could not create subfolders: ${err.message}"
-                        }
-                    }
-                },
+                onClick = { showPicker = true },
             ) {
                 Icon(Icons.Default.FolderOpen, contentDescription = null)
-                Text("Select Folder", modifier = Modifier.padding(start = 8.dp))
+                Text("Choose Folder", modifier = Modifier.padding(start = 8.dp))
             }
             OutlinedButton(
                 shape = RoundedCornerShape(20.dp),
@@ -348,6 +333,27 @@ private fun OnboardingStorageStep(store: PreferenceStore) {
         if (statusText != null) {
             Text(statusText.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
+    }
+
+    if (showPicker) {
+        DesktopFolderPickerDialog(
+            initialPath = Paths.get(selectedDir),
+            isDark = darkMode,
+            onDismiss = { showPicker = false },
+            onSelect = { chosen ->
+                runCatching {
+                    Files.createDirectories(chosen.resolve("local"))
+                    Files.createDirectories(chosen.resolve("localanime"))
+                    Files.createDirectories(chosen.resolve("extensions"))
+                }.onSuccess {
+                    storagePref.set(chosen.toAbsolutePath().toString())
+                    statusText = "Folder configured and subfolders created."
+                }.onFailure { err ->
+                    statusText = "Could not create subfolders: ${err.message}"
+                }
+                showPicker = false
+            },
+        )
     }
 }
 
