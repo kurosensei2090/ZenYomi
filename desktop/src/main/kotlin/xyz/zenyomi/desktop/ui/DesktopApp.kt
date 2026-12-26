@@ -1,5 +1,6 @@
 package xyz.zenyomi.desktop.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -242,19 +244,112 @@ fun DesktopApp(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val railContent: @Composable () -> Unit = {
+                        val navItems = listOf(
+                            Triple(DesktopTab.ANIME, Icons.Default.Movie, "Anime"),
+                            Triple(DesktopTab.MANGA, Icons.AutoMirrored.Filled.MenuBook, "Manga"),
+                            Triple(DesktopTab.UPDATES, Icons.Default.Update, "Updates"),
+                            Triple(DesktopTab.HISTORY, Icons.Default.History, "History"),
+                            Triple(DesktopTab.BROWSE, Icons.Default.Explore, "Browse"),
+                            Triple(DesktopTab.MORE, Icons.Default.MoreHoriz, "More"),
+                        )
+
+                        if (floatingGlassNav) {
+                            GlassSurface(
+                                isDark = darkMode,
+                                shape = RoundedCornerShape(24.dp),
+                                modifier = Modifier
+                                    .padding(start = 12.dp, end = 4.dp)
+                                    .width(72.dp)
+                                    .wrapContentHeight(),
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+                                ) {
+                                    if (logoBitmap != null) {
+                                        Image(
+                                            bitmap = logoBitmap,
+                                            contentDescription = "ZenYomi Logo",
+                                            modifier = Modifier.size(36.dp),
+                                        )
+                                        Text(
+                                            text = "ZenYomi",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                                        )
+                                    }
+                                    navItems.forEach { (tab, icon, label) ->
+                                        val isSelected = !showSettings && !showCustomWebSites && currentTab == tab
+                                        val pillColor by animateColorAsState(
+                                            targetValue = if (isSelected) {
+                                                MaterialTheme.colorScheme.secondaryContainer
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                            animationSpec = tween(durationMillis = 150),
+                                        )
+                                        val iconColor by animateColorAsState(
+                                            targetValue = if (isSelected) {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            animationSpec = tween(durationMillis = 150),
+                                        )
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable {
+                                                    showSettings = false
+                                                    showCustomWebSites = false
+                                                    currentTab = tab
+                                                }
+                                                .padding(vertical = 4.dp),
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .width(48.dp)
+                                                    .height(28.dp)
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(pillColor),
+                                            ) {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = label,
+                                                    tint = iconColor,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                            if (showLabels) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (isSelected) {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(top = 2.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
                             NavigationRail(
-                                modifier = if (floatingGlassNav) {
-                                    Modifier.wrapContentHeight().padding(vertical = 8.dp)
-                                } else {
-                                    Modifier.fillMaxHeight()
-                                },
-                                containerColor = if (floatingGlassNav) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.fillMaxHeight(),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                 header = {
                                     if (logoBitmap != null) {
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                                            modifier = Modifier.padding(vertical = 12.dp),
                                         ) {
                                             Image(
                                                 bitmap = logoBitmap,
@@ -270,14 +365,6 @@ fun DesktopApp(
                                     }
                                 },
                             ) {
-                                val navItems = listOf(
-                                    Triple(DesktopTab.ANIME, Icons.Default.Movie, "Anime"),
-                                    Triple(DesktopTab.MANGA, Icons.AutoMirrored.Filled.MenuBook, "Manga"),
-                                    Triple(DesktopTab.UPDATES, Icons.Default.Update, "Updates"),
-                                    Triple(DesktopTab.HISTORY, Icons.Default.History, "History"),
-                                    Triple(DesktopTab.BROWSE, Icons.Default.Explore, "Browse"),
-                                    Triple(DesktopTab.MORE, Icons.Default.MoreHoriz, "More"),
-                                )
                                 navItems.forEach { (tab, icon, label) ->
                                     NavigationRailItem(
                                         selected = !showSettings && !showCustomWebSites && currentTab == tab,
@@ -291,17 +378,6 @@ fun DesktopApp(
                                     )
                                 }
                             }
-                        }
-
-                        if (floatingGlassNav) {
-                            GlassSurface(
-                                isDark = darkMode,
-                                shape = RoundedCornerShape(24.dp),
-                                modifier = Modifier.wrapContentHeight().padding(start = 12.dp, end = 4.dp),
-                                content = railContent,
-                            )
-                        } else {
-                            railContent()
                             VerticalDivider(modifier = Modifier.fillMaxHeight().padding(vertical = 8.dp))
                         }
 
