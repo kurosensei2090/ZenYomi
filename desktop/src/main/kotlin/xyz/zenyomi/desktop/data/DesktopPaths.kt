@@ -55,6 +55,9 @@ object DesktopPaths {
     val extensionReposFile: Path
         get() = dataDir.resolve("extension_repos.json")
 
+    val customWebSitesFile: Path
+        get() = dataDir.resolve("custom_web_sites.json")
+
     val databaseFile: Path
         get() = dataDir.resolve("zenyomi.db")
 

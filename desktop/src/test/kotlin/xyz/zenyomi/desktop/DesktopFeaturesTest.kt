@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import xyz.zenyomi.desktop.data.DesktopPreferenceStore
 import xyz.zenyomi.desktop.extension.DesktopExtensionManager
+import xyz.zenyomi.desktop.ui.customweb.CustomWebSiteBookmark
+import xyz.zenyomi.desktop.ui.customweb.DesktopCustomWebSiteStore
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -39,5 +41,21 @@ class DesktopFeaturesTest {
 
         val afterRemove = manager.removeRepo("https://example.com/repo/index.min.json")
         assertTrue(afterRemove.isEmpty())
+    }
+
+    @Test
+    fun `persists and normalizes custom web site bookmarks`(@TempDir tempDir: Path) {
+        val file = tempDir.resolve("custom_web_sites.json")
+        val store1 = DesktopCustomWebSiteStore(file)
+        assertEquals("https://anilist.co", store1.normalizeUrl("anilist.co"))
+        assertEquals(null, store1.normalizeUrl("ftp://invalid.local"))
+
+        store1.save(listOf(CustomWebSiteBookmark(name = "AniList", url = "https://anilist.co")))
+
+        val store2 = DesktopCustomWebSiteStore(file)
+        val loaded = store2.load()
+        assertEquals(1, loaded.size)
+        assertEquals("AniList", loaded.first().name)
+        assertEquals("https://anilist.co", loaded.first().url)
     }
 }

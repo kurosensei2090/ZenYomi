@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -90,6 +91,7 @@ import xyz.zenyomi.desktop.data.LocalMangaSeries
 import xyz.zenyomi.desktop.extension.DesktopExtensionManager
 import xyz.zenyomi.desktop.ui.browse.BrowseSubTab
 import xyz.zenyomi.desktop.ui.browse.DesktopBrowseScreen
+import xyz.zenyomi.desktop.ui.customweb.DesktopCustomWebSitesScreen
 import xyz.zenyomi.desktop.ui.player.DesktopPlayerScreen
 import xyz.zenyomi.desktop.ui.reader.DesktopReaderScreen
 import xyz.zenyomi.desktop.ui.settings.DesktopSettingsScreen
@@ -162,6 +164,7 @@ fun DesktopApp(
     }
 
     var showSettings by remember { mutableStateOf(false) }
+    var showCustomWebSites by remember { mutableStateOf(false) }
     var browseSubTab by remember { mutableStateOf(BrowseSubTab.SOURCES) }
     var activeMedia by remember { mutableStateOf<ActiveMedia?>(null) }
     val historyEntries = remember { mutableStateListOf<HistoryEntry>() }
@@ -237,9 +240,10 @@ fun DesktopApp(
                             )
                             navItems.forEach { (tab, icon, label) ->
                                 NavigationRailItem(
-                                    selected = !showSettings && currentTab == tab,
+                                    selected = !showSettings && !showCustomWebSites && currentTab == tab,
                                     onClick = {
                                         showSettings = false
+                                        showCustomWebSites = false
                                         currentTab = tab
                                     },
                                     icon = { Icon(icon, contentDescription = label) },
@@ -271,6 +275,19 @@ fun DesktopApp(
                                             currentTab = DesktopTab.BROWSE
                                         },
                                     )
+                                }
+                            } else if (showCustomWebSites) {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                    ) {
+                                        IconButton(onClick = { showCustomWebSites = false }) {
+                                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                        }
+                                        Text("Custom Web Sites", style = MaterialTheme.typography.titleMedium)
+                                    }
+                                    DesktopCustomWebSitesScreen()
                                 }
                             } else {
                                 when (currentTab) {
@@ -307,6 +324,7 @@ fun DesktopApp(
                                         onDownloadedOnlyChange = { downloadedOnlyPref.set(it) },
                                         incognitoMode = incognitoMode,
                                         onIncognitoModeChange = { incognitoPref.set(it) },
+                                        onOpenCustomWebSites = { showCustomWebSites = true },
                                         onOpenSettings = { showSettings = true },
                                         onOpenDataStorage = { openPathInExplorer(DesktopPaths.dataDir) },
                                     )
@@ -726,6 +744,7 @@ private fun DesktopMoreTab(
     onDownloadedOnlyChange: (Boolean) -> Unit,
     incognitoMode: Boolean,
     onIncognitoModeChange: (Boolean) -> Unit,
+    onOpenCustomWebSites: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDataStorage: () -> Unit,
 ) {
@@ -797,6 +816,14 @@ private fun DesktopMoreTab(
                 supportingContent = { Text(DesktopPaths.dataDir.toString()) },
                 leadingContent = { Icon(Icons.Default.Storage, contentDescription = null) },
                 modifier = Modifier.clickable(onClick = onOpenDataStorage),
+            )
+        }
+        item {
+            ListItem(
+                headlineContent = { Text("Custom web sites") },
+                supportingContent = { Text("Bookmark and open websites in your browser") },
+                leadingContent = { Icon(Icons.Default.Public, contentDescription = null) },
+                modifier = Modifier.clickable(onClick = onOpenCustomWebSites),
             )
         }
         item {
