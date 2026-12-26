@@ -6,7 +6,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.window.WindowDraggableArea
@@ -43,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowScope
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun WindowScope.DesktopTitleBar(
     logoBitmap: ImageBitmap?,
@@ -55,7 +54,7 @@ fun WindowScope.DesktopTitleBar(
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().height(38.dp),
+        modifier = Modifier.fillMaxWidth().height(28.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().fillMaxHeight(),
@@ -64,19 +63,7 @@ fun WindowScope.DesktopTitleBar(
             WindowDraggableArea(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxHeight().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (logoBitmap != null) {
-                        Image(
-                            bitmap = logoBitmap,
-                            contentDescription = title,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+                Spacer(modifier = Modifier.fillMaxWidth().fillMaxHeight())
             }
 
             TitleBarButton(
@@ -138,7 +125,7 @@ private fun TitleBarMaximizeButton(
 
     Box(
         modifier = Modifier
-            .width(46.dp)
+            .width(40.dp)
             .fillMaxHeight()
             .hoverable(interactionSource)
             .background(bgColor)
@@ -158,7 +145,7 @@ private fun TitleBarMaximizeButton(
                 contentDescription = if (maximized) "Restore" else "Maximize",
                 tint = tint,
                 modifier = Modifier
-                    .size(16.dp)
+                    .size(14.dp)
                     .graphicsLayer(scaleX = scale, scaleY = scale),
             )
         }
@@ -208,7 +195,7 @@ private fun TitleBarButton(
 
     Box(
         modifier = Modifier
-            .width(46.dp)
+            .width(40.dp)
             .fillMaxHeight()
             .hoverable(interactionSource)
             .background(bgColor)
@@ -224,7 +211,7 @@ private fun TitleBarButton(
             contentDescription = contentDescription,
             tint = tint,
             modifier = Modifier
-                .size(16.dp)
+                .size(14.dp)
                 .graphicsLayer(scaleX = scale, scaleY = scale),
         )
     }
