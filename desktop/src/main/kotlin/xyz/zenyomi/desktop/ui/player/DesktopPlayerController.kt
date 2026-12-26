@@ -10,15 +10,8 @@ import java.nio.file.Paths
 object DesktopPlayerController {
 
     fun findMpvExecutable(): Path? {
-        val pathEnv = System.getenv("PATH").orEmpty()
-        val separator = File.pathSeparator
         val exeName = if (DesktopPaths.isWindows) "mpv.exe" else "mpv"
-
-        for (dir in pathEnv.split(separator)) {
-            if (dir.isBlank()) continue
-            val candidate = Paths.get(dir, exeName)
-            if (Files.isRegularFile(candidate)) return candidate
-        }
+        findOnPath(exeName)?.let { return it }
 
         val commonPaths = when {
             DesktopPaths.isWindows -> listOf(
@@ -36,33 +29,104 @@ object DesktopPlayerController {
                 Paths.get("/usr/local/bin/mpv"),
             )
         }
-
         return commonPaths.firstOrNull { Files.isRegularFile(it) }
+    }
+
+    fun findVlcExecutable(): Path? {
+        val exeName = if (DesktopPaths.isWindows) "vlc.exe" else "vlc"
+        findOnPath(exeName)?.let { return it }
+
+        val commonPaths = when {
+            DesktopPaths.isWindows -> listOf(
+                Paths.get("C:\\Program Files\\VideoLAN\\VLC\\vlc.exe"),
+                Paths.get("C:\\Program Files (x86)\\VideoLAN\\VLC\\vlc.exe"),
+            )
+            DesktopPaths.isMac -> listOf(
+                Paths.get("/Applications/VLC.app/Contents/MacOS/VLC"),
+                Paths.get("/opt/homebrew/bin/vlc"),
+                Paths.get("/usr/local/bin/vlc"),
+            )
+            else -> listOf(
+                Paths.get("/usr/bin/vlc"),
+                Paths.get("/usr/local/bin/vlc"),
+            )
+        }
+        return commonPaths.firstOrNull { Files.isRegularFile(it) }
+    }
+
+    private fun findOnPath(exeName: String): Path? {
+        val pathEnv = System.getenv("PATH").orEmpty()
+        for (dir in pathEnv.split(File.pathSeparator)) {
+            if (dir.isBlank()) continue
+            val candidate = Paths.get(dir, exeName)
+            if (Files.isRegularFile(candidate)) return candidate
+        }
+        return null
+    }
+
+    fun launchMpvPlayback(
+        videoPath: Path,
+        speed: Float = 1.0f,
+        fullscreen: Boolean = false,
+    ): Result<String> = runCatching {
+        val mpv = findMpvExecutable() ?: error("mpv is not installed")
+        val args = buildList {
+            add(mpv.toAbsolutePath().toString())
+            add("--speed=$speed")
+            if (fullscreen) add("--fullscreen")
+            add(videoPath.toAbsolutePath().toString())
+        }
+        ProcessBuilder(args).redirectErrorStream(true).start()
+        "Playing with mpv (${mpv.fileName}) at ${speed}x"
+    }
+
+    fun launchVlcPlayback(
+        videoPath: Path,
+        speed: Float = 1.0f,
+        fullscreen: Boolean = false,
+    ): Result<String> = runCatching {
+        val vlc = findVlcExecutable() ?: error("VLC is not installed")
+        val args = buildList {
+            add(vlc.toAbsolutePath().toString())
+            add("--rate=$speed")
+            if (fullscreen) add("--fullscreen")
+            add(videoPath.toAbsolutePath().toString())
+        }
+        ProcessBuilder(args).redirectErrorStream(true).start()
+        "Playing with VLC (${vlc.fileName}) at ${speed}x"
     }
 
     fun launchPlayback(
         videoPath: Path,
         speed: Float = 1.0f,
         fullscreen: Boolean = false,
+        preferredBackend: String = "AUTO",
     ): Result<String> {
         return runCatching {
-            val mpv = findMpvExecutable()
-            if (mpv != null) {
-                val args = buildList {
-                    add(mpv.toAbsolutePath().toString())
-                    add("--speed=$speed")
-                    if (fullscreen) add("--fullscreen")
-                    add(videoPath.toAbsolutePath().toString())
+            when (preferredBackend.uppercase()) {
+                "MPV" -> launchMpvPlayback(videoPath, speed, fullscreen).getOrThrow()
+                "VLC" -> launchVlcPlayback(videoPath, speed, fullscreen).getOrThrow()
+                "SYSTEM" -> {
+                    if (Desktop.isDesktopSupported()) {
+                        Desktop.getDesktop().open(videoPath.toFile())
+                        "Opened with system default player"
+                    } else {
+                        error("No media player available to open ${videoPath.fileName}")
+                    }
                 }
-                ProcessBuilder(args)
-                    .redirectErrorStream(true)
-                    .start()
-                "Playing with mpv (${mpv.fileName}) at ${speed}x"
-            } else if (Desktop.isDesktopSupported()) {
-                Desktop.getDesktop().open(videoPath.toFile())
-                "mpv not found on PATH; opened with system default player"
-            } else {
-                error("No media player available to open ${videoPath.fileName}")
+                else -> {
+                    val mpv = findMpvExecutable()
+                    val vlc = findVlcExecutable()
+                    when {
+                        mpv != null -> launchMpvPlayback(videoPath, speed, fullscreen).getOrThrow()
+                        vlc != null -> launchVlcPlayback(videoPath, speed, fullscreen).getOrThrow()
+                        Desktop.isDesktopSupported() -> {
+                            Desktop.getDesktop().open(videoPath.toFile())
+                            "mpv/VLC not found; opened with system default player"
+                        }
+                        else -> error("No media player available to open ${videoPath.fileName}")
+                    }
+                }
             }
         }
     }

@@ -360,13 +360,14 @@ private fun OnboardingSystemCheckStep(store: PreferenceStore) {
     val storagePath = remember { Paths.get(store.getString("base_storage_dir", DesktopPaths.storageDir.toString()).get()) }
     val writable = remember(storagePath) { Files.isWritable(storagePath) || !Files.exists(storagePath) }
     var mpvPath by remember { mutableStateOf(DesktopPlayerController.findMpvExecutable()) }
+    var vlcPath by remember { mutableStateOf(DesktopPlayerController.findVlcExecutable()) }
     val browserOk = remember { Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE) }
     var setupMessage by remember { mutableStateOf<String?>(null) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("System & Video Player Setup", style = MaterialTheme.typography.titleLarge)
         Text(
-            text = "Verify storage access and optionally install mpv for full .mkv/.webm/ASS subtitle video playback.",
+            text = "Verify storage access and install mpv or VLC for full .mkv/.webm/ASS subtitle video playback.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -379,46 +380,56 @@ private fun OnboardingSystemCheckStep(store: PreferenceStore) {
         SystemCheckRow(
             title = "mpv video backend",
             detail = mpvPath?.toString()
-                ?: "Not installed — required for .mkv/.webm/.avi and styled ASS subtitles (embedded player handles standard .mp4).",
+                ?: "Not installed — recommended for .mkv/.webm/.avi and styled ASS subtitles.",
             ok = mpvPath != null,
         )
-        if (mpvPath == null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SystemCheckRow(
+            title = "VLC media player",
+            detail = vlcPath?.toString()
+                ?: "Not installed — alternative external backend for .mkv/.webm/.avi.",
+            ok = vlcPath != null,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (mpvPath == null) {
                 Button(
                     shape = RoundedCornerShape(20.dp),
                     onClick = {
                         runCatching {
-                            if (browserOk) {
-                                Desktop.getDesktop().browse(java.net.URI("https://mpv.io/installation/"))
-                            }
+                            if (browserOk) Desktop.getDesktop().browse(java.net.URI("https://mpv.io/installation/"))
                         }
                         setupMessage = "Opened mpv installation page."
                     },
                 ) {
                     Text("Download mpv")
                 }
+            }
+            if (vlcPath == null) {
                 OutlinedButton(
                     shape = RoundedCornerShape(20.dp),
                     onClick = {
-                        val cmd = if (DesktopPaths.isWindows) "winget install mpv.mpv" else "brew install mpv"
                         runCatching {
-                            val clip = java.awt.Toolkit.getDefaultToolkit().systemClipboard
-                            clip.setContents(java.awt.datatransfer.StringSelection(cmd), null)
+                            if (browserOk) Desktop.getDesktop().browse(java.net.URI("https://www.videolan.org/vlc/"))
                         }
-                        setupMessage = "Copied: $cmd"
+                        setupMessage = "Opened VLC download page."
                     },
                 ) {
-                    Text(if (DesktopPaths.isWindows) "Copy winget cmd" else "Copy brew cmd")
+                    Text("Download VLC")
                 }
-                OutlinedButton(
-                    shape = RoundedCornerShape(20.dp),
-                    onClick = {
-                        mpvPath = DesktopPlayerController.findMpvExecutable()
-                        setupMessage = if (mpvPath != null) "mpv detected!" else "mpv still not found on PATH."
-                    },
-                ) {
-                    Text("Re-check")
-                }
+            }
+            OutlinedButton(
+                shape = RoundedCornerShape(20.dp),
+                onClick = {
+                    mpvPath = DesktopPlayerController.findMpvExecutable()
+                    vlcPath = DesktopPlayerController.findVlcExecutable()
+                    setupMessage = when {
+                        mpvPath != null && vlcPath != null -> "Both mpv and VLC detected!"
+                        mpvPath != null -> "mpv detected!"
+                        vlcPath != null -> "VLC detected!"
+                        else -> "Neither mpv nor VLC found yet."
+                    }
+                },
+            ) {
+                Text("Re-check")
             }
         }
         SystemCheckRow(

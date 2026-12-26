@@ -111,6 +111,7 @@ fun DesktopPlayerScreen(
     onBack: () -> Unit,
 ) {
     val mpvPath = remember { DesktopPlayerController.findMpvExecutable() }
+    val vlcPath = remember { DesktopPlayerController.findVlcExecutable() }
     val ext = remember(episode) { episode.path.extension.lowercase(Locale.ROOT) }
     val supportsEmbedded = remember(ext) { ext in setOf("mp4", "m4v", "flv", "fxm") }
 
@@ -266,26 +267,44 @@ fun DesktopPlayerScreen(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        shape = RoundedCornerShape(20.dp),
-                        onClick = {
-                            runCatching { Platform.runLater { playerRef?.pause() } }
-                            val result = DesktopPlayerController.launchPlayback(
-                                videoPath = episode.path,
-                                speed = playbackSpeed,
-                                fullscreen = isFullscreen,
-                            )
-                            statusMessage = result.fold(
-                                onSuccess = { it },
-                                onFailure = { "Error: ${it.message}" },
-                            )
-                        },
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = if (mpvPath != null) "Open in mpv" else "External Player",
-                            modifier = Modifier.padding(start = 6.dp),
-                        )
+                    if (mpvPath != null) {
+                        OutlinedButton(
+                            shape = RoundedCornerShape(20.dp),
+                            onClick = {
+                                runCatching { Platform.runLater { playerRef?.pause() } }
+                                val result = DesktopPlayerController.launchMpvPlayback(episode.path, playbackSpeed, isFullscreen)
+                                statusMessage = result.fold(onSuccess = { it }, onFailure = { "Error: ${it.message}" })
+                            },
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text("mpv", modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                    if (vlcPath != null) {
+                        OutlinedButton(
+                            shape = RoundedCornerShape(20.dp),
+                            onClick = {
+                                runCatching { Platform.runLater { playerRef?.pause() } }
+                                val result = DesktopPlayerController.launchVlcPlayback(episode.path, playbackSpeed, isFullscreen)
+                                statusMessage = result.fold(onSuccess = { it }, onFailure = { "Error: ${it.message}" })
+                            },
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text("VLC", modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                    if (mpvPath == null && vlcPath == null) {
+                        OutlinedButton(
+                            shape = RoundedCornerShape(20.dp),
+                            onClick = {
+                                runCatching { Platform.runLater { playerRef?.pause() } }
+                                val result = DesktopPlayerController.launchPlayback(episode.path, playbackSpeed, isFullscreen)
+                                statusMessage = result.fold(onSuccess = { it }, onFailure = { "Error: ${it.message}" })
+                            },
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text("External Player", modifier = Modifier.padding(start = 6.dp))
+                        }
                     }
                     IconButton(onClick = onToggleFullscreen) {
                         Icon(
@@ -312,25 +331,42 @@ fun DesktopPlayerScreen(
                                 ?: "The embedded player natively supports H.264/AAC .mp4 / .m4v. For .$ext files (or ASS subtitles / multi-audio), install mpv in Setup or launch your default system player below.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Button(
-                            shape = RoundedCornerShape(20.dp),
-                            onClick = {
-                                val result = DesktopPlayerController.launchPlayback(
-                                    videoPath = episode.path,
-                                    speed = playbackSpeed,
-                                    fullscreen = isFullscreen,
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                shape = RoundedCornerShape(20.dp),
+                                onClick = {
+                                    val result = DesktopPlayerController.launchPlayback(
+                                        videoPath = episode.path,
+                                        speed = playbackSpeed,
+                                        fullscreen = isFullscreen,
+                                    )
+                                    statusMessage = result.fold(
+                                        onSuccess = { it },
+                                        onFailure = { "Error: ${it.message}" },
+                                    )
+                                },
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                Text(
+                                    text = when {
+                                        mpvPath != null -> "Play in mpv"
+                                        vlcPath != null -> "Play in VLC"
+                                        else -> "Play in System Player"
+                                    },
+                                    modifier = Modifier.padding(start = 8.dp),
                                 )
-                                statusMessage = result.fold(
-                                    onSuccess = { it },
-                                    onFailure = { "Error: ${it.message}" },
-                                )
-                            },
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Text(
-                                text = if (mpvPath != null) "Play in mpv" else "Play in System Player",
-                                modifier = Modifier.padding(start = 8.dp),
-                            )
+                            }
+                            if (mpvPath != null && vlcPath != null) {
+                                OutlinedButton(
+                                    shape = RoundedCornerShape(20.dp),
+                                    onClick = {
+                                        val result = DesktopPlayerController.launchVlcPlayback(episode.path, playbackSpeed, isFullscreen)
+                                        statusMessage = result.fold(onSuccess = { it }, onFailure = { "Error: ${it.message}" })
+                                    },
+                                ) {
+                                    Text("Play in VLC")
+                                }
+                            }
                         }
                         if (statusMessage != null) {
                             Text(statusMessage.orEmpty(), style = MaterialTheme.typography.bodySmall)

@@ -389,6 +389,11 @@ private fun ReaderSettingsContent(store: PreferenceStore) {
 @Composable
 private fun PlayerSettingsContent(store: PreferenceStore) {
     val mpvPath = remember { DesktopPlayerController.findMpvExecutable() }
+    val vlcPath = remember { DesktopPlayerController.findVlcExecutable() }
+
+    val backendPref = remember { store.getString("player_external_backend", "AUTO") }
+    val backend by backendPref.changes().collectAsState(initial = backendPref.get())
+
     val speedPref = remember { store.getFloat("player_default_speed", 1.0f) }
     val speed by speedPref.changes().collectAsState(initial = speedPref.get())
 
@@ -400,12 +405,25 @@ private fun PlayerSettingsContent(store: PreferenceStore) {
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text("Detected Video Backend", style = MaterialTheme.typography.titleSmall)
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Detected Video Backends", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = mpvPath?.toString() ?: "System default player (install mpv for advanced playback controls)",
+                    text = "mpv: ${mpvPath?.toString() ?: "Not detected"}",
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Text(
+                    text = "VLC: ${vlcPath?.toString() ?: "Not detected"}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        Text("Preferred external backend", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("AUTO" to "Auto", "MPV" to "mpv", "VLC" to "VLC", "SYSTEM" to "System").forEach { (key, label) ->
+                FilterChip(
+                    selected = backend == key,
+                    onClick = { backendPref.set(key) },
+                    label = { Text(label) },
                 )
             }
         }
