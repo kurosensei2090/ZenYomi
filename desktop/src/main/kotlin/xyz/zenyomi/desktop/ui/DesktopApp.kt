@@ -163,6 +163,9 @@ fun DesktopApp(
     val showBadgesPref = remember { preferenceStore.getBoolean("library_show_badges", true) }
     val showBadges by showBadgesPref.changes().collectAsState(initial = showBadgesPref.get())
 
+    val playerDefaultSpeedPref = remember { preferenceStore.getFloat("player_default_speed", 1.0f) }
+    val playerDefaultSpeed by playerDefaultSpeedPref.changes().collectAsState(initial = playerDefaultSpeedPref.get())
+
     val showLabelsPref = remember { preferenceStore.getBoolean("nav_show_labels", true) }
     val showLabels by showLabelsPref.changes().collectAsState(initial = showLabelsPref.get())
 
@@ -240,6 +243,9 @@ fun DesktopApp(
                     DesktopPlayerScreen(
                         seriesTitle = media.seriesTitle,
                         episode = media.episode,
+                        defaultSpeed = playerDefaultSpeed,
+                        isFullscreen = isFullscreen,
+                        onToggleFullscreen = onToggleFullscreen,
                         onBack = { activeMedia = null },
                     )
                 }
