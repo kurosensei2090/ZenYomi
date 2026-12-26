@@ -1,6 +1,6 @@
 package mihon.data.repository.manga
 
-import android.database.sqlite.SQLiteException
+import tachiyomi.data.PlatformSQLiteException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import mihon.domain.extensionrepo.exception.SaveExtensionRepoException
@@ -42,7 +42,7 @@ class MangaExtensionRepoRepositoryImpl(
     ) {
         try {
             handler.await { extension_reposQueries.insert(baseUrl, name, shortName, website, signingKeyFingerprint) }
-        } catch (ex: SQLiteException) {
+        } catch (ex: PlatformSQLiteException) {
             throw SaveExtensionRepoException(ex)
         }
     }
@@ -56,7 +56,7 @@ class MangaExtensionRepoRepositoryImpl(
     ) {
         try {
             handler.await { extension_reposQueries.upsert(baseUrl, name, shortName, website, signingKeyFingerprint) }
-        } catch (ex: SQLiteException) {
+        } catch (ex: PlatformSQLiteException) {
             throw SaveExtensionRepoException(ex)
         }
     }

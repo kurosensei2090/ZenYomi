@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.animesource.online
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import eu.kanade.tachiyomi.util.PlatformBitmap
+import eu.kanade.tachiyomi.util.decodeBitmap
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
@@ -539,9 +539,9 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
      * @param url the url for the image tiles
      * @return the image bitmap
      */
-    open suspend fun getImageTile(url: String): Bitmap? {
+    open suspend fun getImageTile(url: String): PlatformBitmap? {
         return client.newCall(GET(url, headers)).execute().body.byteStream().use {
-            BitmapFactory.decodeStream(it)
+            decodeBitmap(it)
         }
     }
 

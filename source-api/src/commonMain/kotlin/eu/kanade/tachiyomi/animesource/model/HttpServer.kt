@@ -1,8 +1,8 @@
 package eu.kanade.tachiyomi.animesource.model
 
 import fi.iki.elonen.NanoHTTPD
-import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
+import java.util.logging.Level
+import java.util.logging.Logger
 
 open class HttpServer : NanoHTTPD(0) {
     val url: String
@@ -20,7 +20,7 @@ open class HttpServer : NanoHTTPD(0) {
             super.start()
             isRunning = true
         } catch (e: Exception) {
-            logcat(LogPriority.DEBUG, e) { "Failed to start http server" }
+            Logger.getLogger(HttpServer::class.java.name).log(Level.FINE, "Failed to start http server", e)
         }
     }
 

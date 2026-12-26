@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.extension.anime.model
 
-import android.graphics.drawable.Drawable
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import mihon.domain.extension.anime.model.AnimeExtensionStore
 import tachiyomi.domain.source.anime.model.StubAnimeSource
@@ -27,7 +26,7 @@ sealed class AnimeExtension {
         override val isTorrent: Boolean,
         val pkgFactory: String?,
         val sources: List<AnimeSource>,
-        val icon: Drawable?,
+        val icon: PlatformDrawable?,
         val hasUpdate: Boolean = false,
         val isObsolete: Boolean = false,
         val isShared: Boolean,

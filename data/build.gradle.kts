@@ -1,49 +1,70 @@
 plugins {
-    id("mihon.library")
-    kotlin("android")
+    id("mihon.kmp.library")
     kotlin("plugin.serialization")
     alias(libs.plugins.sqldelight)
 }
 
-android {
-    namespace = "tachiyomi.data"
+kotlin {
+    sourceSets {
+        val commonMain by getting {
+            kotlin.srcDir("src/main/java")
+            dependencies {
+                implementation(projects.sourceApi)
+                implementation(projects.domain)
+                implementation(projects.core.common)
 
-    defaultConfig {
-        consumerProguardFiles("consumer-rules.pro")
-    }
+                implementation(kotlinx.serialization.json)
+                implementation(kotlinx.serialization.json.okio)
+                implementation(kotlinx.serialization.protobuf)
 
-    sqldelight {
-        databases {
-            create("Database") {
-                packageName.set("tachiyomi.data")
-                dialect(libs.sqldelight.dialects.sql)
-                schemaOutputDirectory.set(project.file("./src/main/sqldelight"))
-                srcDirs.from(project.file("./src/main/sqldelight"))
+                api(libs.sqldelight.coroutines)
+                api(libs.sqldelight.android.paging)
             }
-            create("AnimeDatabase") {
-                packageName.set("tachiyomi.mi.data")
-                dialect(libs.sqldelight.dialects.sql)
-                schemaOutputDirectory.set(project.file("./src/main/sqldelightanime"))
-                srcDirs.from(project.file("./src/main/sqldelightanime"))
+        }
+        val androidMain by getting {
+            dependencies {
+                api(libs.sqldelight.android.driver)
+            }
+        }
+        val desktopMain by getting {
+            dependencies {
+                api(libs.sqldelight.sqlite.driver)
             }
         }
     }
-}
 
-kotlin {
     compilerOptions {
         optIn.add("kotlinx.serialization.ExperimentalSerializationApi")
     }
 }
 
-dependencies {
-    implementation(projects.sourceApi)
-    implementation(projects.domain)
-    implementation(projects.core.common)
+sqldelight {
+    databases {
+        create("Database") {
+            packageName.set("tachiyomi.data")
+            dialect(libs.sqldelight.dialects.sql)
+            schemaOutputDirectory.set(project.file("./src/main/sqldelight"))
+            srcDirs.from(project.file("./src/main/sqldelight"))
+        }
+        create("AnimeDatabase") {
+            packageName.set("tachiyomi.mi.data")
+            dialect(libs.sqldelight.dialects.sql)
+            schemaOutputDirectory.set(project.file("./src/main/sqldelightanime"))
+            srcDirs.from(project.file("./src/main/sqldelightanime"))
+        }
+    }
+}
 
-    implementation(kotlinx.serialization.json)
-    implementation(kotlinx.serialization.json.okio)
-    implementation(kotlinx.serialization.protobuf)
+android {
+    namespace = "tachiyomi.data"
 
-    api(libs.bundles.sqldelight)
+    sourceSets {
+        getByName("main") {
+            java.setSrcDirs(emptyList<String>())
+        }
+    }
+
+    defaultConfig {
+        consumerProguardFiles("consumer-rules.pro")
+    }
 }

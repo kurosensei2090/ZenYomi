@@ -23,7 +23,7 @@ dependencyResolutionManagement {
         create("androidx") {
             from(files("gradle/androidx.versions.toml"))
         }
-        create("compose") {
+        create("composeLibs") {
             from(files("gradle/compose.versions.toml"))
         }
         create("aniyomilibs") {
@@ -46,6 +46,7 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 rootProject.name = "ZenYomi"
 include(":app")
+include(":desktop")
 include(":core-metadata")
 include(":core:archive")
 include(":core:common")

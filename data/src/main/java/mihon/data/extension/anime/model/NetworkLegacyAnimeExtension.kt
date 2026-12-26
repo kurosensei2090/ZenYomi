@@ -1,11 +1,9 @@
 package mihon.data.extension.anime.model
 
-import android.annotation.SuppressLint
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import kotlinx.serialization.Serializable
 import mihon.domain.extension.anime.model.AnimeExtensionStore
 
-@SuppressLint("UnsafeOptInUsageError")
 @Serializable
 data class NetworkLegacyAnimeExtension(
     val name: String,

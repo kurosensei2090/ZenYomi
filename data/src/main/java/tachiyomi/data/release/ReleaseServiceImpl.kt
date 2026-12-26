@@ -1,6 +1,6 @@
 package tachiyomi.data.release
 
-import android.os.Build
+import tachiyomi.data.getSupportedAbis
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.awaitSuccess
@@ -86,7 +86,7 @@ class ReleaseServiceImpl(
             map[installedAbi]?.let { return it }
         }
 
-        for (abi in Build.SUPPORTED_ABIS) {
+        for (abi in getSupportedAbis()) {
             map[abi]?.let { return it }
         }
 

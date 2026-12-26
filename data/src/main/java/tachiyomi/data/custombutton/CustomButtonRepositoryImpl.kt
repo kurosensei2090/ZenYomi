@@ -1,6 +1,6 @@
 package tachiyomi.data.custombutton
 
-import android.database.sqlite.SQLiteException
+import tachiyomi.data.PlatformSQLiteException
 import kotlinx.coroutines.flow.Flow
 import tachiyomi.data.handlers.anime.AnimeDatabaseHandler
 import tachiyomi.domain.custombuttons.exception.SaveCustomButtonException
@@ -29,7 +29,7 @@ class CustomButtonRepositoryImpl(
     ) {
         try {
             handler.await { custom_buttonsQueries.insert(name, false, sortIndex, content, longPressContent, onStartup) }
-        } catch (ex: SQLiteException) {
+        } catch (ex: PlatformSQLiteException) {
             throw SaveCustomButtonException(ex)
         }
     }

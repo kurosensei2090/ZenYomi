@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.animesource.model
 
-import android.net.Uri
+import eu.kanade.tachiyomi.util.PlatformUri
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -80,7 +80,7 @@ data class Video(
         url: String,
         quality: String,
         videoUrl: String?,
-        uri: Uri? = null,
+        uri: PlatformUri? = null,
         headers: Headers? = null,
     ) : this(url, quality, videoUrl, headers)
 
