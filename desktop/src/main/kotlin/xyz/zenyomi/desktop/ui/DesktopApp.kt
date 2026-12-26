@@ -1,5 +1,8 @@
 package xyz.zenyomi.desktop.ui
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -130,6 +133,7 @@ private sealed interface ActiveMedia {
 @Composable
 fun DesktopApp(
     isFullscreen: Boolean,
+    isMaximized: Boolean = false,
     onToggleFullscreen: () -> Unit,
     titleBar: (@Composable (ImageBitmap?) -> Unit)? = null,
     preferenceStore: PreferenceStore = remember { DesktopPreferenceStore() },
@@ -196,7 +200,20 @@ fun DesktopApp(
         isDark = darkMode,
         isAmoled = amoledDark,
     ) {
-        Surface(modifier = Modifier.fillMaxSize()) {
+        val windowCornerRadius by animateDpAsState(
+            targetValue = if (isFullscreen || isMaximized) 0.dp else 16.dp,
+            animationSpec = tween(durationMillis = 180),
+        )
+        val windowShape = RoundedCornerShape(windowCornerRadius)
+        Surface(
+            shape = windowShape,
+            border = if (isFullscreen || isMaximized) {
+                null
+            } else {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            },
+            modifier = Modifier.fillMaxSize().clip(windowShape),
+        ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 if (!isFullscreen) {
                     titleBar?.invoke(logoBitmap)

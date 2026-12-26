@@ -33,9 +33,11 @@ fun main() = application {
         title = "ZenYomi",
         icon = windowIcon,
         undecorated = true,
+        transparent = true,
     ) {
         DesktopApp(
             isFullscreen = windowState.placement == WindowPlacement.Fullscreen,
+            isMaximized = windowState.placement == WindowPlacement.Maximized,
             onToggleFullscreen = {
                 windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) {
                     WindowPlacement.Floating
