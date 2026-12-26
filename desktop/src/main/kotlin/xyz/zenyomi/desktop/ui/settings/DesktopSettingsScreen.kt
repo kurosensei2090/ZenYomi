@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import tachiyomi.core.common.preference.PreferenceStore
 import xyz.zenyomi.desktop.data.DesktopPaths
+import xyz.zenyomi.desktop.ui.components.DesktopFolderPickerDialog
 import xyz.zenyomi.desktop.ui.player.DesktopPlayerController
 import xyz.zenyomi.desktop.ui.theme.DesktopAppTheme
 import xyz.zenyomi.desktop.ui.theme.resolveDesktopColorScheme
@@ -169,7 +170,7 @@ fun DesktopSettingsScreen(
                     SettingsCategory.DOWNLOADS -> DownloadsSettingsContent(preferenceStore)
                     SettingsCategory.TRACKING -> TrackingSettingsContent(preferenceStore)
                     SettingsCategory.BROWSE -> BrowseSettingsContent(preferenceStore, onOpenBrowseRepos)
-                    SettingsCategory.DATA_STORAGE -> DataStorageSettingsContent()
+                    SettingsCategory.DATA_STORAGE -> DataStorageSettingsContent(preferenceStore)
                     SettingsCategory.SECURITY -> SecuritySettingsContent(preferenceStore)
                     SettingsCategory.ADVANCED -> AdvancedSettingsContent(preferenceStore)
                     SettingsCategory.ABOUT -> AboutSettingsContent(logoBitmap)
@@ -496,27 +497,50 @@ private fun BrowseSettingsContent(
 }
 
 @Composable
-private fun DataStorageSettingsContent() {
+private fun DataStorageSettingsContent(store: PreferenceStore) {
+    val storagePref = remember { store.getString("base_storage_dir", DesktopPaths.storageDir.toString()) }
+    val selectedDir by storagePref.changes().collectAsState(initial = storagePref.get())
+    val darkModePref = remember { store.getBoolean("dark_mode", true) }
+    val darkMode by darkModePref.changes().collectAsState(initial = darkModePref.get())
+    var showPicker by remember { mutableStateOf(false) }
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Data directory: ${DesktopPaths.dataDir}", style = MaterialTheme.typography.bodySmall)
+                Text("Storage directory: $selectedDir", style = MaterialTheme.typography.bodySmall)
                 Text("Local Manga directory: ${DesktopPaths.localMangaDir}", style = MaterialTheme.typography.bodySmall)
                 Text("Local Video directory: ${DesktopPaths.localAnimeDir}", style = MaterialTheme.typography.bodySmall)
                 Text("Desktop Plugins directory: ${DesktopPaths.extensionsDir}", style = MaterialTheme.typography.bodySmall)
+                Text("App data directory: ${DesktopPaths.dataDir}", style = MaterialTheme.typography.bodySmall)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { openPathInExplorer(DesktopPaths.localMangaDir) }) {
+            Button(shape = RoundedCornerShape(20.dp), onClick = { showPicker = true }) {
+                Text("Change Storage Folder")
+            }
+            OutlinedButton(shape = RoundedCornerShape(20.dp), onClick = { openPathInExplorer(DesktopPaths.localMangaDir) }) {
                 Text("Open Local Manga")
             }
-            OutlinedButton(onClick = { openPathInExplorer(DesktopPaths.localAnimeDir) }) {
+            OutlinedButton(shape = RoundedCornerShape(20.dp), onClick = { openPathInExplorer(DesktopPaths.localAnimeDir) }) {
                 Text("Open Local Video")
             }
-            OutlinedButton(onClick = { openPathInExplorer(DesktopPaths.extensionsDir) }) {
+            OutlinedButton(shape = RoundedCornerShape(20.dp), onClick = { openPathInExplorer(DesktopPaths.extensionsDir) }) {
                 Text("Open Plugins Folder")
             }
         }
+    }
+
+    if (showPicker) {
+        DesktopFolderPickerDialog(
+            initialPath = java.nio.file.Paths.get(selectedDir),
+            isDark = darkMode,
+            onDismiss = { showPicker = false },
+            onSelect = { chosen ->
+                runCatching { DesktopPaths.setStorageDirectory(chosen) }
+                    .onSuccess { storagePref.set(chosen.toAbsolutePath().toString()) }
+                showPicker = false
+            },
+        )
     }
 }
 

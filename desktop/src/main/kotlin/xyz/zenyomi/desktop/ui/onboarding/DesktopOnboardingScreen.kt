@@ -342,14 +342,12 @@ private fun OnboardingStorageStep(store: PreferenceStore) {
             onDismiss = { showPicker = false },
             onSelect = { chosen ->
                 runCatching {
-                    Files.createDirectories(chosen.resolve("local"))
-                    Files.createDirectories(chosen.resolve("localanime"))
-                    Files.createDirectories(chosen.resolve("extensions"))
+                    DesktopPaths.setStorageDirectory(chosen)
                 }.onSuccess {
                     storagePref.set(chosen.toAbsolutePath().toString())
-                    statusText = "Folder configured and subfolders created."
+                    statusText = "Storage location updated to ${chosen.toAbsolutePath()}"
                 }.onFailure { err ->
-                    statusText = "Could not create subfolders: ${err.message}"
+                    statusText = "Could not configure folder: ${err.message}"
                 }
                 showPicker = false
             },

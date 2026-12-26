@@ -170,6 +170,12 @@ fun DesktopApp(
     val onboardingCompletePref = remember { preferenceStore.getBoolean("onboarding_complete", false) }
     val onboardingComplete by onboardingCompletePref.changes().collectAsState(initial = onboardingCompletePref.get())
 
+    val storageDirPref = remember { preferenceStore.getString("base_storage_dir", DesktopPaths.dataDir.toString()) }
+    val configuredStorageDir by storageDirPref.changes().collectAsState(initial = storageDirPref.get())
+    LaunchedEffect(configuredStorageDir) {
+        DesktopPaths.initStorageDirectory(configuredStorageDir)
+    }
+
     val showLabelsPref = remember { preferenceStore.getBoolean("nav_show_labels", true) }
     val showLabels by showLabelsPref.changes().collectAsState(initial = showLabelsPref.get())
 

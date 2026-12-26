@@ -37,17 +37,40 @@ object DesktopPaths {
         dir
     }
 
-    val localMangaDir: Path by lazy {
-        dataDir.resolve("local").also { Files.createDirectories(it) }
+    @Volatile
+    private var customStorageDir: Path? = null
+
+    val storageDir: Path
+        get() = (customStorageDir ?: dataDir).also { Files.createDirectories(it) }
+
+    fun setStorageDirectory(path: Path) {
+        val normalized = path.toAbsolutePath()
+        Files.createDirectories(normalized)
+        Files.createDirectories(normalized.resolve("local"))
+        Files.createDirectories(normalized.resolve("localanime"))
+        Files.createDirectories(normalized.resolve("extensions"))
+        customStorageDir = normalized
     }
 
-    val localAnimeDir: Path by lazy {
-        dataDir.resolve("localanime").also { Files.createDirectories(it) }
+    fun initStorageDirectory(rawPath: String?) {
+        if (rawPath.isNullOrBlank()) {
+            customStorageDir = null
+            return
+        }
+        runCatching {
+            val candidate = Paths.get(rawPath.trim()).toAbsolutePath()
+            setStorageDirectory(candidate)
+        }
     }
 
-    val extensionsDir: Path by lazy {
-        dataDir.resolve("extensions").also { Files.createDirectories(it) }
-    }
+    val localMangaDir: Path
+        get() = storageDir.resolve("local").also { Files.createDirectories(it) }
+
+    val localAnimeDir: Path
+        get() = storageDir.resolve("localanime").also { Files.createDirectories(it) }
+
+    val extensionsDir: Path
+        get() = storageDir.resolve("extensions").also { Files.createDirectories(it) }
 
     val preferencesFile: Path
         get() = dataDir.resolve("preferences.properties")
