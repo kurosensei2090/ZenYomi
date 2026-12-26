@@ -1,12 +1,16 @@
 package xyz.zenyomi.desktop.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +18,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -27,12 +35,14 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,8 +56,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,9 +67,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -81,6 +94,8 @@ import xyz.zenyomi.desktop.ui.player.DesktopPlayerScreen
 import xyz.zenyomi.desktop.ui.reader.DesktopReaderScreen
 import xyz.zenyomi.desktop.ui.settings.DesktopSettingsScreen
 import xyz.zenyomi.desktop.ui.settings.openPathInExplorer
+import xyz.zenyomi.desktop.ui.theme.DesktopAppTheme
+import xyz.zenyomi.desktop.ui.theme.ZenYomiDesktopTheme
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import org.jetbrains.skia.Image as SkiaImage
@@ -112,11 +127,23 @@ fun DesktopApp(
     preferenceStore: PreferenceStore = remember { DesktopPreferenceStore() },
     extensionManager: DesktopExtensionManager = remember { DesktopExtensionManager() },
 ) {
+    val themePref = remember { preferenceStore.getString("app_theme", DesktopAppTheme.DEFAULT.name) }
+    val themeName by themePref.changes().collectAsState(initial = themePref.get())
+    val appTheme = remember(themeName) {
+        runCatching { DesktopAppTheme.valueOf(themeName) }.getOrDefault(DesktopAppTheme.DEFAULT)
+    }
+
     val darkModePref = remember { preferenceStore.getBoolean("dark_mode", true) }
     val darkMode by darkModePref.changes().collectAsState(initial = darkModePref.get())
 
     val amoledPref = remember { preferenceStore.getBoolean("amoled_dark", false) }
     val amoledDark by amoledPref.changes().collectAsState(initial = amoledPref.get())
+
+    val columnsPref = remember { preferenceStore.getInt("library_columns", 4) }
+    val libraryColumns by columnsPref.changes().collectAsState(initial = columnsPref.get())
+
+    val showBadgesPref = remember { preferenceStore.getBoolean("library_show_badges", true) }
+    val showBadges by showBadgesPref.changes().collectAsState(initial = showBadgesPref.get())
 
     val showLabelsPref = remember { preferenceStore.getBoolean("nav_show_labels", true) }
     val showLabels by showLabelsPref.changes().collectAsState(initial = showLabelsPref.get())
@@ -139,14 +166,6 @@ fun DesktopApp(
     var activeMedia by remember { mutableStateOf<ActiveMedia?>(null) }
     val historyEntries = remember { mutableStateListOf<HistoryEntry>() }
 
-    val colorScheme = remember(darkMode, amoledDark) {
-        when {
-            !darkMode -> lightColorScheme()
-            amoledDark -> darkColorScheme(background = Color.Black, surface = Color.Black)
-            else -> darkColorScheme()
-        }
-    }
-
     val logoBitmap: ImageBitmap? = remember {
         DesktopAppMarker::class.java.getResourceAsStream("/logo.png")?.use { stream ->
             runCatching { SkiaImage.makeFromEncoded(stream.readBytes()).toComposeImageBitmap() }.getOrNull()
@@ -160,7 +179,11 @@ fun DesktopApp(
         }
     }
 
-    MaterialTheme(colorScheme = colorScheme) {
+    ZenYomiDesktopTheme(
+        theme = appTheme,
+        isDark = darkMode,
+        isAmoled = amoledDark,
+    ) {
         Surface(modifier = Modifier.fillMaxSize()) {
             when (val media = activeMedia) {
                 is ActiveMedia.Reading -> {
@@ -183,6 +206,7 @@ fun DesktopApp(
                     Row(modifier = Modifier.fillMaxSize()) {
                         NavigationRail(
                             modifier = Modifier.fillMaxHeight(),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
                             header = {
                                 if (logoBitmap != null) {
                                     Column(
@@ -251,12 +275,16 @@ fun DesktopApp(
                             } else {
                                 when (currentTab) {
                                     DesktopTab.ANIME -> LocalAnimeTab(
+                                        columns = libraryColumns,
+                                        showBadges = showBadges,
                                         onOpenEpisode = { seriesTitle, episode ->
                                             recordHistory(seriesTitle, episode.title)
                                             activeMedia = ActiveMedia.Watching(seriesTitle, episode)
                                         },
                                     )
                                     DesktopTab.MANGA -> LocalMangaTab(
+                                        columns = libraryColumns,
+                                        showBadges = showBadges,
                                         onOpenChapter = { seriesTitle, chapter ->
                                             recordHistory(seriesTitle, chapter.title)
                                             activeMedia = ActiveMedia.Reading(seriesTitle, chapter)
@@ -295,7 +323,84 @@ fun DesktopApp(
 private object DesktopAppMarker
 
 @Composable
+private fun LibraryCoverCard(
+    title: String,
+    count: Int,
+    showBadge: Boolean,
+    isSelected: Boolean,
+    coverBitmap: ImageBitmap?,
+    fallbackIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .aspectRatio(2f / 3f)
+            .clip(RoundedCornerShape(10.dp))
+            .border(
+                width = if (isSelected) 2.dp else 0.dp,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                shape = RoundedCornerShape(10.dp),
+            )
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onClick),
+    ) {
+        if (coverBitmap != null) {
+            Image(
+                bitmap = coverBitmap,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = fallbackIcon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.size(48.dp).align(Alignment.Center),
+            )
+        }
+
+        if (showBadge) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary,
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+            ) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)),
+                    ),
+                )
+                .padding(8.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun LocalMangaTab(
+    columns: Int,
+    showBadges: Boolean,
     onOpenChapter: (String, LocalMangaChapter) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -361,28 +466,63 @@ private fun LocalMangaTab(
                 }
             }
         } else {
+            val active = selectedSeries ?: filtered.firstOrNull()
             Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                LazyColumn(modifier = Modifier.weight(1f)) {
-                    items(filtered) { series ->
-                        ListItem(
-                            headlineContent = { Text(series.title) },
-                            supportingContent = { Text("${series.chapters.size} chapters") },
-                            modifier = Modifier.clickable { selectedSeries = series },
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns.coerceIn(2, 8)),
+                    contentPadding = PaddingValues(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1.4f).fillMaxHeight(),
+                ) {
+                    items(filtered, key = { it.directory.toString() }) { series ->
+                        val coverBitmap = remember(series.directory) {
+                            series.chapters.firstOrNull()?.let { ch ->
+                                runCatching {
+                                    LocalLibraryScanner.loadChapterPages(ch).firstOrNull()?.let { bytes ->
+                                        SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
+                                    }
+                                }.getOrNull()
+                            }
+                        }
+                        LibraryCoverCard(
+                            title = series.title,
+                            count = series.chapters.size,
+                            showBadge = showBadges,
+                            isSelected = active?.directory == series.directory,
+                            coverBitmap = coverBitmap,
+                            fallbackIcon = Icons.AutoMirrored.Filled.MenuBook,
+                            onClick = { selectedSeries = series },
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1.3f)) {
-                    val active = selectedSeries ?: filtered.firstOrNull()
-                    if (active != null) {
-                        Text(active.title, style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        LazyColumn {
-                            items(active.chapters) { chapter ->
-                                ListItem(
-                                    headlineContent = { Text(chapter.title) },
-                                    supportingContent = { Text(if (chapter.isArchive) "Archive" else "Image Folder") },
-                                    modifier = Modifier.clickable { onOpenChapter(active.title, chapter) },
-                                )
+
+                if (active != null) {
+                    Card(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                            Text(active.title, style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                text = "${active.chapters.size} chapters • Local Manga",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val firstChapter = active.chapters.firstOrNull()
+                            if (firstChapter != null) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(onClick = { onOpenChapter(active.title, firstChapter) }) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                    Text("Start Reading", modifier = Modifier.padding(start = 6.dp))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            LazyColumn {
+                                items(active.chapters) { chapter ->
+                                    ListItem(
+                                        headlineContent = { Text(chapter.title) },
+                                        supportingContent = { Text(if (chapter.isArchive) "Archive" else "Image Folder") },
+                                        modifier = Modifier.clickable { onOpenChapter(active.title, chapter) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -394,6 +534,8 @@ private fun LocalMangaTab(
 
 @Composable
 private fun LocalAnimeTab(
+    columns: Int,
+    showBadges: Boolean,
     onOpenEpisode: (String, LocalAnimeEpisode) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -459,28 +601,54 @@ private fun LocalAnimeTab(
                 }
             }
         } else {
+            val active = selectedSeries ?: filtered.firstOrNull()
             Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                LazyColumn(modifier = Modifier.weight(1f)) {
-                    items(filtered) { series ->
-                        ListItem(
-                            headlineContent = { Text(series.title) },
-                            supportingContent = { Text("${series.episodes.size} episodes") },
-                            modifier = Modifier.clickable { selectedSeries = series },
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns.coerceIn(2, 8)),
+                    contentPadding = PaddingValues(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1.4f).fillMaxHeight(),
+                ) {
+                    items(filtered, key = { it.directory.toString() }) { series ->
+                        LibraryCoverCard(
+                            title = series.title,
+                            count = series.episodes.size,
+                            showBadge = showBadges,
+                            isSelected = active?.directory == series.directory,
+                            coverBitmap = null,
+                            fallbackIcon = Icons.Default.Movie,
+                            onClick = { selectedSeries = series },
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1.3f)) {
-                    val active = selectedSeries ?: filtered.firstOrNull()
-                    if (active != null) {
-                        Text(active.title, style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        LazyColumn {
-                            items(active.episodes) { episode ->
-                                ListItem(
-                                    headlineContent = { Text(episode.title) },
-                                    supportingContent = { Text("${episode.sizeBytes / (1024 * 1024)} MB") },
-                                    modifier = Modifier.clickable { onOpenEpisode(active.title, episode) },
-                                )
+
+                if (active != null) {
+                    Card(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                            Text(active.title, style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                text = "${active.episodes.size} episodes • Local Video",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val firstEp = active.episodes.firstOrNull()
+                            if (firstEp != null) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(onClick = { onOpenEpisode(active.title, firstEp) }) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                    Text("Play First Episode", modifier = Modifier.padding(start = 6.dp))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            LazyColumn {
+                                items(active.episodes) { episode ->
+                                    ListItem(
+                                        headlineContent = { Text(episode.title) },
+                                        supportingContent = { Text("${episode.sizeBytes / (1024 * 1024)} MB") },
+                                        modifier = Modifier.clickable { onOpenEpisode(active.title, episode) },
+                                    )
+                                }
                             }
                         }
                     }
