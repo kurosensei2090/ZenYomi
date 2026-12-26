@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -237,21 +238,28 @@ fun DesktopApp(
                     )
                 }
                 null -> {
-                    Row(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         val railContent: @Composable () -> Unit = {
                             NavigationRail(
-                                modifier = Modifier.fillMaxHeight(),
+                                modifier = if (floatingGlassNav) {
+                                    Modifier.wrapContentHeight().padding(vertical = 8.dp)
+                                } else {
+                                    Modifier.fillMaxHeight()
+                                },
                                 containerColor = if (floatingGlassNav) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
                                 header = {
                                     if (logoBitmap != null) {
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.padding(vertical = 12.dp),
+                                            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
                                         ) {
                                             Image(
                                                 bitmap = logoBitmap,
                                                 contentDescription = "ZenYomi Logo",
-                                                modifier = Modifier.size(44.dp),
+                                                modifier = Modifier.size(40.dp),
                                             )
                                             Text(
                                                 text = "ZenYomi",
@@ -289,7 +297,7 @@ fun DesktopApp(
                             GlassSurface(
                                 isDark = darkMode,
                                 shape = RoundedCornerShape(24.dp),
-                                modifier = Modifier.fillMaxHeight().padding(12.dp),
+                                modifier = Modifier.wrapContentHeight().padding(start = 12.dp, end = 4.dp),
                                 content = railContent,
                             )
                         } else {
