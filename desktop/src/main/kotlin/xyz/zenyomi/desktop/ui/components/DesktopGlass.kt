@@ -125,6 +125,7 @@ fun GlassSearchField(
     placeholder: String,
     isDark: Boolean,
     modifier: Modifier = Modifier,
+    leadingIcon: ImageVector = Icons.Default.Search,
 ) {
     val containerColor = if (isDark) {
         Color(0xFF1C1C1E).copy(alpha = 0.72f)
@@ -149,7 +150,7 @@ fun GlassSearchField(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Default.Search,
+                imageVector = leadingIcon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),

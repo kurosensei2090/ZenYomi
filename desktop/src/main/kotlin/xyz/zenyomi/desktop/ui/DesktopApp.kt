@@ -457,6 +457,7 @@ fun DesktopApp(
                                     DesktopTab.BROWSE -> DesktopBrowseScreen(
                                         extensionManager = extensionManager,
                                         initialSubTab = browseSubTab,
+                                        isDark = darkMode,
                                         onOpenLocalManga = { currentTab = DesktopTab.MANGA },
                                         onOpenLocalAnime = { currentTab = DesktopTab.ANIME },
                                     )

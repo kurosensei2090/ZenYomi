@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -29,7 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +48,7 @@ import xyz.zenyomi.desktop.data.DesktopPaths
 import xyz.zenyomi.desktop.extension.DesktopExtensionManager
 import xyz.zenyomi.desktop.extension.DesktopExtensionPlugin
 import xyz.zenyomi.desktop.extension.DesktopExtensionRepo
+import xyz.zenyomi.desktop.ui.components.GlassSearchField
 import xyz.zenyomi.desktop.ui.settings.openPathInExplorer
 import java.awt.FileDialog
 import java.awt.Frame
@@ -64,6 +65,7 @@ enum class BrowseSubTab(val label: String) {
 fun DesktopBrowseScreen(
     extensionManager: DesktopExtensionManager,
     initialSubTab: BrowseSubTab = BrowseSubTab.SOURCES,
+    isDark: Boolean = true,
     onOpenLocalManga: () -> Unit,
     onOpenLocalAnime: () -> Unit,
 ) {
@@ -300,17 +302,19 @@ fun DesktopBrowseScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedTextField(
-                            value = repoInput,
-                            onValueChange = { repoInput = it },
-                            label = { Text("Repository URL (https://...)") },
-                            singleLine = true,
+                        GlassSearchField(
+                            query = repoInput,
+                            onQueryChange = { repoInput = it },
+                            placeholder = "Repository URL (https://...)",
+                            isDark = isDark,
+                            leadingIcon = Icons.Default.Link,
                             modifier = Modifier.weight(1f),
                         )
                         Button(
+                            shape = RoundedCornerShape(22.dp),
                             onClick = {
                                 val result = extensionManager.addRepo(repoInput)
                                 statusMessage = result.fold(
