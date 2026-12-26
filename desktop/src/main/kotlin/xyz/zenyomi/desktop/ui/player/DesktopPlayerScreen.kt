@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -65,7 +65,41 @@ import javafx.scene.media.MediaView
 import javafx.util.Duration
 import xyz.zenyomi.desktop.data.LocalAnimeEpisode
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.extension
+
+object DesktopPlayerRegistry {
+    @Volatile
+    private var activePlayer: MediaPlayer? = null
+
+    fun register(player: MediaPlayer?) {
+        activePlayer = player
+    }
+
+    fun disposeActivePlayer() {
+        val player = activePlayer ?: return
+        activePlayer = null
+        if (Platform.isFxApplicationThread()) {
+            runCatching {
+                player.stop()
+                player.dispose()
+            }
+        } else {
+            val latch = CountDownLatch(1)
+            runCatching {
+                Platform.runLater {
+                    runCatching {
+                        player.stop()
+                        player.dispose()
+                    }
+                    latch.countDown()
+                }
+                latch.await(500, TimeUnit.MILLISECONDS)
+            }
+        }
+    }
+}
 
 @Composable
 fun DesktopPlayerScreen(
@@ -94,75 +128,83 @@ fun DesktopPlayerScreen(
     val speedOptions = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
 
     fun togglePlayPause() {
-        Platform.runLater {
-            val mp = playerRef ?: return@runLater
-            if (mp.status == MediaPlayer.Status.PLAYING) {
-                mp.pause()
-            } else {
-                mp.play()
+        runCatching {
+            Platform.runLater {
+                val mp = playerRef ?: return@runLater
+                if (mp.status == MediaPlayer.Status.PLAYING) {
+                    mp.pause()
+                } else {
+                    mp.play()
+                }
             }
         }
     }
 
     fun seekBy(deltaSeconds: Double) {
-        Platform.runLater {
-            val mp = playerRef ?: return@runLater
-            val target = (mp.currentTime.toSeconds() + deltaSeconds).coerceIn(0.0, totalSeconds.coerceAtLeast(0.0))
-            mp.seek(Duration.seconds(target))
+        runCatching {
+            Platform.runLater {
+                val mp = playerRef ?: return@runLater
+                val target = (mp.currentTime.toSeconds() + deltaSeconds).coerceIn(0.0, totalSeconds.coerceAtLeast(0.0))
+                mp.seek(Duration.seconds(target))
+            }
         }
     }
 
     val jfxPanel = remember(episode, supportsEmbedded) {
         if (!supportsEmbedded) return@remember null
-        Platform.setImplicitExit(false)
+        runCatching { Platform.setImplicitExit(false) }
         JFXPanel().also { panel ->
-            Platform.runLater {
-                runCatching {
-                    val media = Media(episode.path.toUri().toString())
-                    val mp = MediaPlayer(media)
-                    mp.rate = playbackSpeed.toDouble()
-                    mp.volume = volume.toDouble()
-                    mp.isMute = isMuted
+            runCatching {
+                Platform.runLater {
+                    runCatching {
+                        val media = Media(episode.path.toUri().toString())
+                        val mp = MediaPlayer(media).apply {
+                            isAutoPlay = true
+                            rate = playbackSpeed.toDouble()
+                            this.volume = volume.toDouble()
+                            this.isMute = isMuted
+                        }
 
-                    mp.setOnReady {
-                        totalSeconds = mp.totalDuration.toSeconds().takeIf { it.isFinite() && it > 0 } ?: 0.0
-                        mp.play()
-                    }
-                    mp.statusProperty().addListener { _, _, newStatus ->
-                        isPlaying = newStatus == MediaPlayer.Status.PLAYING
-                    }
-                    mp.currentTimeProperty().addListener { _, _, newTime ->
-                        currentSeconds = newTime.toSeconds().takeIf { it.isFinite() && it >= 0 } ?: 0.0
-                    }
-                    mp.setOnError {
-                        mediaError = mp.error?.message ?: "Embedded player cannot decode .$ext"
-                    }
+                        mp.setOnReady {
+                            totalSeconds = mp.totalDuration.toSeconds().takeIf { it.isFinite() && it > 0 } ?: 0.0
+                            runCatching { mp.play() }
+                        }
+                        mp.statusProperty().addListener { _, _, newStatus ->
+                            isPlaying = newStatus == MediaPlayer.Status.PLAYING
+                        }
+                        mp.currentTimeProperty().addListener { _, _, newTime ->
+                            currentSeconds = newTime.toSeconds().takeIf { it.isFinite() && it >= 0 } ?: 0.0
+                        }
+                        mp.setOnError {
+                            mediaError = mp.error?.message ?: "Embedded player cannot decode .$ext"
+                        }
 
-                    val mediaView = MediaView(mp).apply {
-                        isPreserveRatio = true
-                    }
-                    val root = StackPane(mediaView).apply {
-                        style = "-fx-background-color: black;"
-                    }
-                    mediaView.fitWidthProperty().bind(root.widthProperty())
-                    mediaView.fitHeightProperty().bind(root.heightProperty())
+                        val mediaView = MediaView(mp).apply {
+                            isPreserveRatio = true
+                        }
+                        val root = StackPane(mediaView).apply {
+                            style = "-fx-background-color: black;"
+                        }
+                        mediaView.fitWidthProperty().bind(root.widthProperty())
+                        mediaView.fitHeightProperty().bind(root.heightProperty())
 
-                    playerRef = mp
-                    panel.scene = Scene(root)
-                }.onFailure { err ->
-                    mediaError = err.message ?: "Failed to initialize embedded player"
+                        playerRef = mp
+                        DesktopPlayerRegistry.register(mp)
+                        panel.scene = Scene(root)
+                    }.onFailure { err ->
+                        mediaError = err.message ?: "Failed to initialize embedded player"
+                    }
                 }
+            }.onFailure { err ->
+                mediaError = err.message ?: "JavaFX runtime unavailable"
             }
         }
     }
 
     DisposableEffect(episode) {
         onDispose {
-            Platform.runLater {
-                playerRef?.stop()
-                playerRef?.dispose()
-                playerRef = null
-            }
+            DesktopPlayerRegistry.disposeActivePlayer()
+            playerRef = null
         }
     }
 
@@ -197,7 +239,7 @@ fun DesktopPlayerScreen(
                     }
                     Key.M -> {
                         isMuted = !isMuted
-                        Platform.runLater { playerRef?.isMute = isMuted }
+                        runCatching { Platform.runLater { playerRef?.isMute = isMuted } }
                         true
                     }
                     Key.F -> {
@@ -225,8 +267,9 @@ fun DesktopPlayerScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
+                        shape = RoundedCornerShape(20.dp),
                         onClick = {
-                            Platform.runLater { playerRef?.pause() }
+                            runCatching { Platform.runLater { playerRef?.pause() } }
                             val result = DesktopPlayerController.launchPlayback(
                                 videoPath = episode.path,
                                 speed = playbackSpeed,
@@ -261,15 +304,16 @@ fun DesktopPlayerScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                Card(modifier = Modifier.fillMaxWidth(0.7f)) {
+                Card(modifier = Modifier.fillMaxWidth(0.72f), shape = RoundedCornerShape(20.dp)) {
                     Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(episode.title, style = MaterialTheme.typography.headlineSmall)
                         Text(
                             text = mediaError
-                                ?: "The embedded player natively supports .mp4 / .m4v. For .$ext files (or ASS subtitles / multi-audio), launch mpv or your system default player below.",
+                                ?: "The embedded player natively supports H.264/AAC .mp4 / .m4v. For .$ext files (or ASS subtitles / multi-audio), install mpv in Setup or launch your default system player below.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Button(
+                            shape = RoundedCornerShape(20.dp),
                             onClick = {
                                 val result = DesktopPlayerController.launchPlayback(
                                     videoPath = episode.path,
@@ -308,7 +352,7 @@ fun DesktopPlayerScreen(
                             value = currentSeconds.toFloat().coerceIn(0f, totalSeconds.toFloat().coerceAtLeast(1f)),
                             onValueChange = { value ->
                                 currentSeconds = value.toDouble()
-                                Platform.runLater { playerRef?.seek(Duration.seconds(value.toDouble())) }
+                                runCatching { Platform.runLater { playerRef?.seek(Duration.seconds(value.toDouble())) } }
                             },
                             valueRange = 0f..totalSeconds.toFloat().coerceAtLeast(1f),
                             modifier = Modifier.weight(1f),
@@ -338,7 +382,7 @@ fun DesktopPlayerScreen(
                             IconButton(
                                 onClick = {
                                     isMuted = !isMuted
-                                    Platform.runLater { playerRef?.isMute = isMuted }
+                                    runCatching { Platform.runLater { playerRef?.isMute = isMuted } }
                                 },
                             ) {
                                 Icon(
@@ -355,9 +399,11 @@ fun DesktopPlayerScreen(
                                 onValueChange = {
                                     volume = it
                                     isMuted = it == 0f
-                                    Platform.runLater {
-                                        playerRef?.volume = it.toDouble()
-                                        playerRef?.isMute = isMuted
+                                    runCatching {
+                                        Platform.runLater {
+                                            playerRef?.volume = it.toDouble()
+                                            playerRef?.isMute = isMuted
+                                        }
                                     }
                                 },
                                 modifier = Modifier.width(100.dp),
@@ -370,7 +416,7 @@ fun DesktopPlayerScreen(
                                     selected = playbackSpeed == speed,
                                     onClick = {
                                         playbackSpeed = speed
-                                        Platform.runLater { playerRef?.rate = speed.toDouble() }
+                                        runCatching { Platform.runLater { playerRef?.rate = speed.toDouble() } }
                                     },
                                     label = { Text("${speed}x") },
                                 )

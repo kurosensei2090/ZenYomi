@@ -8,10 +8,12 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import javafx.application.Platform
 import org.jetbrains.skia.Image
 import xyz.zenyomi.desktop.data.DesktopDatabase
 import xyz.zenyomi.desktop.ui.DesktopApp
 import xyz.zenyomi.desktop.ui.components.DesktopTitleBar
+import xyz.zenyomi.desktop.ui.player.DesktopPlayerRegistry
 
 fun main() = application {
     val database = DesktopDatabase()
@@ -23,7 +25,9 @@ fun main() = application {
     }
 
     fun closeApp() {
-        database.close()
+        runCatching { DesktopPlayerRegistry.disposeActivePlayer() }
+        runCatching { Platform.exit() }
+        runCatching { database.close() }
         exitApplication()
     }
 

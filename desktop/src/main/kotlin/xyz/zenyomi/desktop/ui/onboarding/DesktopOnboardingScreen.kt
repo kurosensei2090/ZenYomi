@@ -357,15 +357,16 @@ private fun OnboardingStorageStep(store: PreferenceStore) {
 
 @Composable
 private fun OnboardingSystemCheckStep(store: PreferenceStore) {
-    val storagePath = remember { Paths.get(store.getString("base_storage_dir", DesktopPaths.dataDir.toString()).get()) }
+    val storagePath = remember { Paths.get(store.getString("base_storage_dir", DesktopPaths.storageDir.toString()).get()) }
     val writable = remember(storagePath) { Files.isWritable(storagePath) || !Files.exists(storagePath) }
-    val mpvPath = remember { DesktopPlayerController.findMpvExecutable() }
+    var mpvPath by remember { mutableStateOf(DesktopPlayerController.findMpvExecutable()) }
     val browserOk = remember { Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE) }
+    var setupMessage by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("System & Permissions Check", style = MaterialTheme.typography.titleLarge)
+        Text("System & Video Player Setup", style = MaterialTheme.typography.titleLarge)
         Text(
-            text = "Verify that ZenYomi has access to the features it needs on this device.",
+            text = "Verify storage access and optionally install mpv for full .mkv/.webm/ASS subtitle video playback.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -377,14 +378,57 @@ private fun OnboardingSystemCheckStep(store: PreferenceStore) {
         )
         SystemCheckRow(
             title = "mpv video backend",
-            detail = mpvPath?.toString() ?: "Optional — install mpv for .mkv/.webm & ASS subtitle playback",
+            detail = mpvPath?.toString()
+                ?: "Not installed — required for .mkv/.webm/.avi and styled ASS subtitles (embedded player handles standard .mp4).",
             ok = mpvPath != null,
         )
+        if (mpvPath == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    shape = RoundedCornerShape(20.dp),
+                    onClick = {
+                        runCatching {
+                            if (browserOk) {
+                                Desktop.getDesktop().browse(java.net.URI("https://mpv.io/installation/"))
+                            }
+                        }
+                        setupMessage = "Opened mpv installation page."
+                    },
+                ) {
+                    Text("Download mpv")
+                }
+                OutlinedButton(
+                    shape = RoundedCornerShape(20.dp),
+                    onClick = {
+                        val cmd = if (DesktopPaths.isWindows) "winget install mpv.mpv" else "brew install mpv"
+                        runCatching {
+                            val clip = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+                            clip.setContents(java.awt.datatransfer.StringSelection(cmd), null)
+                        }
+                        setupMessage = "Copied: $cmd"
+                    },
+                ) {
+                    Text(if (DesktopPaths.isWindows) "Copy winget cmd" else "Copy brew cmd")
+                }
+                OutlinedButton(
+                    shape = RoundedCornerShape(20.dp),
+                    onClick = {
+                        mpvPath = DesktopPlayerController.findMpvExecutable()
+                        setupMessage = if (mpvPath != null) "mpv detected!" else "mpv still not found on PATH."
+                    },
+                ) {
+                    Text("Re-check")
+                }
+            }
+        }
         SystemCheckRow(
             title = "System browser integration",
             detail = if (browserOk) "Available for external links & GitHub" else "Unavailable on this environment",
             ok = browserOk,
         )
+        if (setupMessage != null) {
+            Text(setupMessage.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        }
     }
 }
 
