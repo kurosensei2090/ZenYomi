@@ -242,7 +242,7 @@ fun DesktopApp(
                 null -> {
                     Row(
                         modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Top,
                     ) {
                         val navItems = listOf(
                             Triple(DesktopTab.ANIME, Icons.Default.Movie, "Anime"),
@@ -258,7 +258,7 @@ fun DesktopApp(
                                 isDark = darkMode,
                                 shape = RoundedCornerShape(24.dp),
                                 modifier = Modifier
-                                    .padding(start = 12.dp, end = 4.dp)
+                                    .padding(start = 12.dp, top = 12.dp, end = 4.dp)
                                     .width(72.dp)
                                     .wrapContentHeight(),
                             ) {
