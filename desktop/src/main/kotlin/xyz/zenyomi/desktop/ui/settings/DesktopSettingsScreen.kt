@@ -1,5 +1,7 @@
 package xyz.zenyomi.desktop.ui.settings
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,13 +93,15 @@ enum class SettingsCategory(
 fun DesktopSettingsScreen(
     preferenceStore: PreferenceStore,
     logoBitmap: ImageBitmap?,
+    initialCategory: SettingsCategory = SettingsCategory.GENERAL,
     onOpenBrowseRepos: () -> Unit,
 ) {
-    var selectedCategory by remember { mutableStateOf(SettingsCategory.GENERAL) }
+    var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
 
     Row(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.weight(0.38f).fillMaxHeight().padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             item {
                 Text(
@@ -108,18 +112,35 @@ fun DesktopSettingsScreen(
             }
             items(SettingsCategory.entries) { category ->
                 val isSelected = category == selectedCategory
+                val containerColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        androidx.compose.ui.graphics.Color.Transparent
+                    },
+                    animationSpec = tween(durationMillis = 160),
+                )
                 ListItem(
                     headlineContent = { Text(category.title) },
                     supportingContent = { Text(category.subtitle, maxLines = 1) },
                     leadingContent = { Icon(category.icon, contentDescription = null) },
                     colors = ListItemDefaults.colors(
-                        containerColor = if (isSelected) {
-                            MaterialTheme.colorScheme.secondaryContainer
+                        containerColor = containerColor,
+                        headlineColor = if (isSelected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
                         } else {
-                            MaterialTheme.colorScheme.surface
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        leadingIconColor = if (isSelected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     ),
-                    modifier = Modifier.clickable { selectedCategory = category },
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { selectedCategory = category },
                 )
             }
         }
@@ -171,7 +192,9 @@ private fun SwitchSettingItem(
         trailingContent = {
             Switch(checked = checked, onCheckedChange = onCheckedChange)
         },
-        modifier = Modifier.clickable { onCheckedChange(!checked) },
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onCheckedChange(!checked) },
     )
 }
 
@@ -519,6 +542,7 @@ private fun SecuritySettingsContent(store: PreferenceStore) {
 private fun AdvancedSettingsContent(store: PreferenceStore) {
     val verbosePref = remember { store.getBoolean("verbose_logging", false) }
     val verbose by verbosePref.changes().collectAsState(initial = verbosePref.get())
+    var statusMessage by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SwitchSettingItem(
@@ -532,9 +556,17 @@ private fun AdvancedSettingsContent(store: PreferenceStore) {
                 store.getAll().keys.toList().forEach { key ->
                     store.getString(key).delete()
                 }
+                statusMessage = "All desktop preferences reset to defaults."
             },
         ) {
             Text("Reset all desktop preferences")
+        }
+        if (statusMessage != null) {
+            Text(
+                text = statusMessage.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }
@@ -559,7 +591,17 @@ private fun AboutSettingsContent(logoBitmap: ImageBitmap?) {
             Spacer(modifier = Modifier.height(4.dp))
             Text("OS: ${System.getProperty("os.name")} (${System.getProperty("os.arch")})", style = MaterialTheme.typography.bodySmall)
             Text("JVM: ${System.getProperty("java.version")}", style = MaterialTheme.typography.bodySmall)
-            Text("GitHub: github.com/kurosensei2090/ZenYomi", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                            Desktop.getDesktop().browse(java.net.URI("https://github.com/kurosensei2090/ZenYomi"))
+                        }
+                    }
+                },
+            ) {
+                Text("Open GitHub (kurosensei2090/ZenYomi)")
+            }
             Text(
                 text = "ZenYomi is an independent open-source reader and media player utility. It does not host, store, index, or distribute any media files or copyrighted content.",
                 style = MaterialTheme.typography.bodySmall,

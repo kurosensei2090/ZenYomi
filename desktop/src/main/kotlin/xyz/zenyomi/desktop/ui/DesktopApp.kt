@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -62,6 +63,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +108,7 @@ import xyz.zenyomi.desktop.ui.customweb.DesktopCustomWebSitesScreen
 import xyz.zenyomi.desktop.ui.player.DesktopPlayerScreen
 import xyz.zenyomi.desktop.ui.reader.DesktopReaderScreen
 import xyz.zenyomi.desktop.ui.settings.DesktopSettingsScreen
+import xyz.zenyomi.desktop.ui.settings.SettingsCategory
 import xyz.zenyomi.desktop.ui.settings.openPathInExplorer
 import xyz.zenyomi.desktop.ui.theme.DesktopAppTheme
 import xyz.zenyomi.desktop.ui.theme.ZenYomiDesktopTheme
@@ -180,6 +183,7 @@ fun DesktopApp(
     }
 
     var showSettings by remember { mutableStateOf(false) }
+    var initialSettingsCategory by remember { mutableStateOf(SettingsCategory.GENERAL) }
     var showCustomWebSites by remember { mutableStateOf(false) }
     var browseSubTab by remember { mutableStateOf(BrowseSubTab.SOURCES) }
     var activeMedia by remember { mutableStateOf<ActiveMedia?>(null) }
@@ -396,6 +400,7 @@ fun DesktopApp(
                                     DesktopSettingsScreen(
                                         preferenceStore = preferenceStore,
                                         logoBitmap = logoBitmap,
+                                        initialCategory = initialSettingsCategory,
                                         onOpenBrowseRepos = {
                                             showSettings = false
                                             browseSubTab = BrowseSubTab.REPOS
@@ -456,7 +461,14 @@ fun DesktopApp(
                                         incognitoMode = incognitoMode,
                                         onIncognitoModeChange = { incognitoPref.set(it) },
                                         onOpenCustomWebSites = { showCustomWebSites = true },
-                                        onOpenSettings = { showSettings = true },
+                                        onOpenSettings = {
+                                            initialSettingsCategory = SettingsCategory.GENERAL
+                                            showSettings = true
+                                        },
+                                        onOpenAbout = {
+                                            initialSettingsCategory = SettingsCategory.ABOUT
+                                            showSettings = true
+                                        },
                                         onOpenDataStorage = { openPathInExplorer(DesktopPaths.dataDir) },
                                     )
                                 }
@@ -938,8 +950,12 @@ private fun DesktopMoreTab(
     onIncognitoModeChange: (Boolean) -> Unit,
     onOpenCustomWebSites: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenAbout: () -> Unit,
     onOpenDataStorage: () -> Unit,
 ) {
+    var infoDialogTitle by remember { mutableStateOf<String?>(null) }
+    var infoDialogBody by remember { mutableStateOf<String?>(null) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -969,7 +985,7 @@ private fun DesktopMoreTab(
                 supportingContent = { Text("Filter library to local & downloaded items only") },
                 leadingContent = { Icon(Icons.Default.CloudDownload, contentDescription = null) },
                 trailingContent = { Switch(checked = downloadedOnly, onCheckedChange = onDownloadedOnlyChange) },
-                modifier = Modifier.clickable { onDownloadedOnlyChange(!downloadedOnly) },
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { onDownloadedOnlyChange(!downloadedOnly) },
             )
         }
         item {
@@ -978,7 +994,7 @@ private fun DesktopMoreTab(
                 supportingContent = { Text("Pause reading and watch history") },
                 leadingContent = { Icon(Icons.Default.VisibilityOff, contentDescription = null) },
                 trailingContent = { Switch(checked = incognitoMode, onCheckedChange = onIncognitoModeChange) },
-                modifier = Modifier.clickable { onIncognitoModeChange(!incognitoMode) },
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { onIncognitoModeChange(!incognitoMode) },
             )
         }
         item {
@@ -986,6 +1002,10 @@ private fun DesktopMoreTab(
                 headlineContent = { Text("Download queue") },
                 supportingContent = { Text("No active downloads") },
                 leadingContent = { Icon(Icons.Default.CloudDownload, contentDescription = null) },
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable {
+                    infoDialogTitle = "Download queue"
+                    infoDialogBody = "No active downloads. Local files in ${DesktopPaths.localMangaDir} and ${DesktopPaths.localAnimeDir} are ready for offline viewing."
+                },
             )
         }
         item {
@@ -993,6 +1013,10 @@ private fun DesktopMoreTab(
                 headlineContent = { Text("Categories") },
                 supportingContent = { Text("Organize anime and manga into categories") },
                 leadingContent = { Icon(Icons.Default.Category, contentDescription = null) },
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable {
+                    infoDialogTitle = "Categories"
+                    infoDialogBody = "Categories currently group your local library by series folder inside ${DesktopPaths.localMangaDir} and ${DesktopPaths.localAnimeDir}."
+                },
             )
         }
         item {
@@ -1000,6 +1024,14 @@ private fun DesktopMoreTab(
                 headlineContent = { Text("Statistics") },
                 supportingContent = { Text("Local reading & watching summary") },
                 leadingContent = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable {
+                    val manga = LocalLibraryScanner.scanLocalManga()
+                    val anime = LocalLibraryScanner.scanLocalAnime()
+                    val chapters = manga.sumOf { it.chapters.size }
+                    val episodes = anime.sumOf { it.episodes.size }
+                    infoDialogTitle = "Statistics"
+                    infoDialogBody = "Manga series: ${manga.size} ($chapters chapters)\nVideo series: ${anime.size} ($episodes episodes)"
+                },
             )
         }
         item {
@@ -1007,7 +1039,7 @@ private fun DesktopMoreTab(
                 headlineContent = { Text("Data and storage") },
                 supportingContent = { Text(DesktopPaths.dataDir.toString()) },
                 leadingContent = { Icon(Icons.Default.Storage, contentDescription = null) },
-                modifier = Modifier.clickable(onClick = onOpenDataStorage),
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpenDataStorage),
             )
         }
         item {
@@ -1015,7 +1047,7 @@ private fun DesktopMoreTab(
                 headlineContent = { Text("Custom web sites") },
                 supportingContent = { Text("Bookmark and open websites in your browser") },
                 leadingContent = { Icon(Icons.Default.Public, contentDescription = null) },
-                modifier = Modifier.clickable(onClick = onOpenCustomWebSites),
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpenCustomWebSites),
             )
         }
         item {
@@ -1023,7 +1055,7 @@ private fun DesktopMoreTab(
                 headlineContent = { Text("Settings") },
                 supportingContent = { Text("General, Appearance, Reader, Player, Tracking, Browse, Security") },
                 leadingContent = { Icon(Icons.Default.Settings, contentDescription = null) },
-                modifier = Modifier.clickable(onClick = onOpenSettings),
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpenSettings),
             )
         }
         item {
@@ -1031,8 +1063,21 @@ private fun DesktopMoreTab(
                 headlineContent = { Text("About") },
                 supportingContent = { Text("ZenYomi v1.1.2 (Build 183) • github.com/kurosensei2090/ZenYomi") },
                 leadingContent = { Icon(Icons.Default.Info, contentDescription = null) },
-                modifier = Modifier.clickable(onClick = onOpenSettings),
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpenAbout),
             )
         }
+    }
+
+    if (infoDialogTitle != null) {
+        AlertDialog(
+            onDismissRequest = { infoDialogTitle = null },
+            title = { Text(infoDialogTitle.orEmpty()) },
+            text = { Text(infoDialogBody.orEmpty()) },
+            confirmButton = {
+                TextButton(onClick = { infoDialogTitle = null }) {
+                    Text("OK")
+                }
+            },
+        )
     }
 }
