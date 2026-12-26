@@ -1,7 +1,9 @@
 package xyz.zenyomi.desktop.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -20,7 +23,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -31,6 +33,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,10 +45,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Image as SkiaImage
 import xyz.zenyomi.desktop.data.DesktopPaths
 import xyz.zenyomi.desktop.data.LocalAnimeEpisode
 import xyz.zenyomi.desktop.data.LocalAnimeSeries
@@ -89,6 +95,12 @@ fun DesktopApp(
         }
     }
 
+    val logoBitmap: ImageBitmap? = remember {
+        DesktopAppMarker::class.java.getResourceAsStream("/logo.png")?.use { stream ->
+            runCatching { SkiaImage.makeFromEncoded(stream.readBytes()).toComposeImageBitmap() }.getOrNull()
+        }
+    }
+
     MaterialTheme(colorScheme = colorScheme) {
         Surface(modifier = Modifier.fillMaxSize()) {
             when (val media = activeMedia) {
@@ -110,7 +122,28 @@ fun DesktopApp(
                 }
                 null -> {
                     Row(modifier = Modifier.fillMaxSize()) {
-                        NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                        NavigationRail(
+                            modifier = Modifier.fillMaxHeight(),
+                            header = {
+                                if (logoBitmap != null) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(vertical = 12.dp),
+                                    ) {
+                                        Image(
+                                            bitmap = logoBitmap,
+                                            contentDescription = "ZenYomi Logo",
+                                            modifier = Modifier.size(44.dp),
+                                        )
+                                        Text(
+                                            text = "ZenYomi",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            modifier = Modifier.padding(top = 4.dp),
+                                        )
+                                    }
+                                }
+                            },
+                        ) {
                             NavigationRailItem(
                                 selected = currentTab == DesktopTab.MANGA,
                                 onClick = { currentTab = DesktopTab.MANGA },
@@ -131,23 +164,26 @@ fun DesktopApp(
                             )
                         }
 
-                        HorizontalDivider(modifier = Modifier.fillMaxHeight().padding(vertical = 8.dp))
+                        VerticalDivider(modifier = Modifier.fillMaxHeight().padding(vertical = 8.dp))
 
-                        when (currentTab) {
-                            DesktopTab.MANGA -> LocalMangaTab(
-                                onOpenChapter = { seriesTitle, chapter ->
-                                    activeMedia = ActiveMedia.Reading(seriesTitle, chapter)
-                                },
-                            )
-                            DesktopTab.ANIME -> LocalAnimeTab(
-                                onOpenEpisode = { seriesTitle, episode ->
-                                    activeMedia = ActiveMedia.Watching(seriesTitle, episode)
-                                },
-                            )
-                            DesktopTab.SETTINGS -> DesktopSettingsTab(
-                                amoledDark = amoledDark,
-                                onAmoledDarkChange = { amoledDark = it },
-                            )
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            when (currentTab) {
+                                DesktopTab.MANGA -> LocalMangaTab(
+                                    onOpenChapter = { seriesTitle, chapter ->
+                                        activeMedia = ActiveMedia.Reading(seriesTitle, chapter)
+                                    },
+                                )
+                                DesktopTab.ANIME -> LocalAnimeTab(
+                                    onOpenEpisode = { seriesTitle, episode ->
+                                        activeMedia = ActiveMedia.Watching(seriesTitle, episode)
+                                    },
+                                )
+                                DesktopTab.SETTINGS -> DesktopSettingsTab(
+                                    logoBitmap = logoBitmap,
+                                    amoledDark = amoledDark,
+                                    onAmoledDarkChange = { amoledDark = it },
+                                )
+                            }
                         }
                     }
                 }
@@ -155,6 +191,8 @@ fun DesktopApp(
         }
     }
 }
+
+private object DesktopAppMarker
 
 @Composable
 private fun LocalMangaTab(
@@ -338,6 +376,7 @@ private fun LocalAnimeTab(
 
 @Composable
 private fun DesktopSettingsTab(
+    logoBitmap: ImageBitmap?,
     amoledDark: Boolean,
     onAmoledDarkChange: (Boolean) -> Unit,
 ) {
@@ -347,7 +386,19 @@ private fun DesktopSettingsTab(
         modifier = Modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("ZenYomi Desktop Settings", style = MaterialTheme.typography.headlineSmall)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (logoBitmap != null) {
+                Image(
+                    bitmap = logoBitmap,
+                    contentDescription = "ZenYomi Logo",
+                    modifier = Modifier.size(48.dp),
+                )
+            }
+            Text("ZenYomi Desktop Settings", style = MaterialTheme.typography.headlineSmall)
+        }
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
