@@ -48,6 +48,7 @@ compose.desktop {
         mainClass = "xyz.zenyomi.desktop.MainKt"
 
         nativeDistributions {
+            includeAllModules = true
             targetFormats(
                 TargetFormat.Msi,
                 TargetFormat.Exe,
@@ -61,10 +62,18 @@ compose.desktop {
             windows {
                 menuGroup = "ZenYomi"
                 upgradeUuid = "8f4b2c1a-7e3d-4a9b-9c2e-1d5f6a8b3c4e"
+                val winIcon = project.file("src/main/resources/icon.ico")
+                if (winIcon.exists()) {
+                    iconFile.set(winIcon)
+                }
             }
 
             macOS {
                 bundleID = "xyz.zenyomi.app"
+                val macIcon = project.file("src/main/resources/icon.icns")
+                if (macIcon.exists()) {
+                    iconFile.set(macIcon)
+                }
             }
         }
     }
