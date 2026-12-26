@@ -37,24 +37,86 @@ object LocalLibraryScanner {
 
     private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
     private val archiveExtensions = setOf("cbz", "zip")
-    private val videoExtensions = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v")
+    private val videoExtensions = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "flv")
 
     fun scanLocalManga(rootDir: Path = DesktopPaths.localMangaDir): List<LocalMangaSeries> {
-        if (!Files.isDirectory(rootDir)) return emptyList()
-        return Files.list(rootDir).use { stream ->
-            stream
-                .filter { it.isDirectory() }
-                .sorted(compareBy { it.name.lowercase() })
-                .map { seriesDir ->
-                    val chapters = scanMangaChapters(seriesDir)
-                    LocalMangaSeries(
-                        title = seriesDir.name,
-                        directory = seriesDir,
-                        chapters = chapters,
-                    )
-                }
-                .toList()
+        val roots = buildList {
+            if (Files.isDirectory(rootDir)) add(rootDir)
+            val parent = DesktopPaths.storageDir
+            if (rootDir == DesktopPaths.localMangaDir && Files.isDirectory(parent) && parent != rootDir) {
+                add(parent)
+            }
         }
+        if (roots.isEmpty()) return emptyList()
+
+        val results = mutableListOf<LocalMangaSeries>()
+        val seenDirs = mutableSetOf<Path>()
+
+        for (dir in roots) {
+            // Direct archives in root
+            val directArchives = Files.list(dir).use { stream ->
+                stream
+                    .filter { it.isRegularFile() && it.extension.lowercase() in archiveExtensions }
+                    .sorted(compareBy { it.name.lowercase() })
+                    .map { path ->
+                        LocalMangaChapter(
+                            title = path.nameWithoutExtension,
+                            path = path,
+                            isArchive = true,
+                        )
+                    }
+                    .toList()
+            }
+            if (directArchives.isNotEmpty()) {
+                results.add(
+                    LocalMangaSeries(
+                        title = dir.name.ifBlank { "Local Manga" },
+                        directory = dir,
+                        chapters = directArchives,
+                    ),
+                )
+            }
+
+            // Subfolders
+            Files.list(dir).use { stream ->
+                stream
+                    .filter { it.isDirectory() }
+                    .filter {
+                        val lower = it.name.lowercase()
+                        lower != "local" && lower != "localanime" && lower != "extensions"
+                    }
+                    .sorted(compareBy { it.name.lowercase() })
+                    .forEach { seriesDir ->
+                        if (seenDirs.add(seriesDir.toAbsolutePath())) {
+                            val chapters = scanMangaChapters(seriesDir)
+                            if (chapters.isNotEmpty()) {
+                                results.add(
+                                    LocalMangaSeries(
+                                        title = seriesDir.name,
+                                        directory = seriesDir,
+                                        chapters = chapters,
+                                    ),
+                                )
+                            } else if (containsImages(seriesDir)) {
+                                results.add(
+                                    LocalMangaSeries(
+                                        title = seriesDir.name,
+                                        directory = seriesDir,
+                                        chapters = listOf(
+                                            LocalMangaChapter(
+                                                title = seriesDir.name,
+                                                path = seriesDir,
+                                                isArchive = false,
+                                            ),
+                                        ),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+            }
+        }
+        return results.sortedBy { it.title.lowercase() }
     }
 
     private fun scanMangaChapters(seriesDir: Path): List<LocalMangaChapter> {
@@ -78,9 +140,11 @@ object LocalLibraryScanner {
     }
 
     private fun containsImages(dir: Path): Boolean {
-        return Files.list(dir).use { stream ->
-            stream.anyMatch { it.isRegularFile() && it.extension.lowercase() in imageExtensions }
-        }
+        return runCatching {
+            Files.list(dir).use { stream ->
+                stream.anyMatch { it.isRegularFile() && it.extension.lowercase() in imageExtensions }
+            }
+        }.getOrDefault(false)
     }
 
     fun loadChapterPages(chapter: LocalMangaChapter): List<ByteArray> {
@@ -104,36 +168,74 @@ object LocalLibraryScanner {
     }
 
     fun scanLocalAnime(rootDir: Path = DesktopPaths.localAnimeDir): List<LocalAnimeSeries> {
-        if (!Files.isDirectory(rootDir)) return emptyList()
-        return Files.list(rootDir).use { stream ->
-            stream
-                .filter { it.isDirectory() }
-                .sorted(compareBy { it.name.lowercase() })
-                .map { seriesDir ->
-                    val episodes = scanAnimeEpisodes(seriesDir)
-                    LocalAnimeSeries(
-                        title = seriesDir.name,
-                        directory = seriesDir,
-                        episodes = episodes,
-                    )
-                }
-                .toList()
+        val roots = buildList {
+            if (Files.isDirectory(rootDir)) add(rootDir)
+            val parent = DesktopPaths.storageDir
+            if (rootDir == DesktopPaths.localAnimeDir && Files.isDirectory(parent) && parent != rootDir) {
+                add(parent)
+            }
         }
+        if (roots.isEmpty()) return emptyList()
+
+        val results = mutableListOf<LocalAnimeSeries>()
+        val seenDirs = mutableSetOf<Path>()
+
+        for (dir in roots) {
+            // Direct video files inside the selected folder
+            val directVideos = scanAnimeEpisodes(dir)
+            if (directVideos.isNotEmpty()) {
+                results.add(
+                    LocalAnimeSeries(
+                        title = dir.name.ifBlank { "Local Videos" },
+                        directory = dir,
+                        episodes = directVideos,
+                    ),
+                )
+            }
+
+            // Subfolders
+            Files.list(dir).use { stream ->
+                stream
+                    .filter { it.isDirectory() }
+                    .filter {
+                        val lower = it.name.lowercase()
+                        lower != "local" && lower != "localanime" && lower != "extensions"
+                    }
+                    .sorted(compareBy { it.name.lowercase() })
+                    .forEach { seriesDir ->
+                        if (seenDirs.add(seriesDir.toAbsolutePath())) {
+                            val episodes = scanAnimeEpisodes(seriesDir)
+                            if (episodes.isNotEmpty()) {
+                                results.add(
+                                    LocalAnimeSeries(
+                                        title = seriesDir.name,
+                                        directory = seriesDir,
+                                        episodes = episodes,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+            }
+        }
+        return results.sortedBy { it.title.lowercase() }
     }
 
     private fun scanAnimeEpisodes(seriesDir: Path): List<LocalAnimeEpisode> {
-        return Files.list(seriesDir).use { stream ->
-            stream
-                .filter { it.isRegularFile() && it.extension.lowercase() in videoExtensions }
-                .sorted(compareBy { it.name.lowercase() })
-                .map { path ->
-                    LocalAnimeEpisode(
-                        title = path.nameWithoutExtension,
-                        path = path,
-                        sizeBytes = Files.size(path),
-                    )
-                }
-                .toList()
-        }
+        return runCatching {
+            Files.list(seriesDir).use { stream ->
+                stream
+                    .filter { it.isRegularFile() && it.extension.lowercase() in videoExtensions }
+                    .sorted(compareBy { it.name.lowercase() })
+                    .map { path ->
+                        LocalAnimeEpisode(
+                            title = path.nameWithoutExtension,
+                            path = path,
+                            sizeBytes = Files.size(path),
+                        )
+                    }
+                    .toList()
+            }
+        }.getOrDefault(emptyList())
     }
 }

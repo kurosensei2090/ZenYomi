@@ -446,6 +446,7 @@ fun DesktopApp(
                             } else {
                                 when (currentTab) {
                                     DesktopTab.ANIME -> LocalAnimeTab(
+                                        storageKey = configuredStorageDir,
                                         columns = libraryColumns,
                                         showBadges = showBadges,
                                         isDark = darkMode,
@@ -456,6 +457,7 @@ fun DesktopApp(
                                         },
                                     )
                                     DesktopTab.MANGA -> LocalMangaTab(
+                                        storageKey = configuredStorageDir,
                                         columns = libraryColumns,
                                         showBadges = showBadges,
                                         isDark = darkMode,
@@ -585,6 +587,7 @@ private fun LibraryCoverCard(
 
 @Composable
 private fun LocalMangaTab(
+    storageKey: String,
     columns: Int,
     showBadges: Boolean,
     isDark: Boolean,
@@ -607,7 +610,7 @@ private fun LocalMangaTab(
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(storageKey) { refresh() }
 
     val filtered = remember(seriesList, query, archivesOnly) {
         seriesList
@@ -768,6 +771,7 @@ private fun LocalMangaTab(
 
 @Composable
 private fun LocalAnimeTab(
+    storageKey: String,
     columns: Int,
     showBadges: Boolean,
     isDark: Boolean,
@@ -789,7 +793,7 @@ private fun LocalAnimeTab(
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(storageKey) { refresh() }
 
     val filtered = remember(seriesList, query) {
         if (query.isBlank()) seriesList else seriesList.filter { it.title.contains(query, ignoreCase = true) }
