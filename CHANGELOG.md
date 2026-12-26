@@ -6,10 +6,13 @@ All notable changes to **ZenYomi** will be documented in this file.
 
 ## [v1.1.2] - 2026-12-24
 
-### 🌟 Overview of Release 1.1.2 (Builds 181 – 183)
-ZenYomi v1.1.2 adds persistent per-chapter translation badges (`文A %`) on manga chapter rows, switches the downloaded chapter menu to **Re-translate chapter** (`إعادة ترجمة الفصل` in Arabic) when translations already exist, and tracks per-chapter translation percentage (#103, Build 181), adds Android native `ImageDecoder` fallback, natural page-order sorting, and per-page error resilience in **Export translated CBZ**, alongside a high-contrast stylized-font OCR pass for distorted manga/manhwa lettering (#101, Build 182), and hardens chapter translation against stalls with `TimeoutCancellationException` handling, 1-time auto-retry on slow/failing pages, and automatic cleanup of corrupted cache files (#103, Build 183).
+### 🌟 Overview of Release 1.1.2 (Builds 181 – 184)
+ZenYomi v1.1.2 adds persistent per-chapter translation badges (`文A %`) on manga chapter rows, switches the downloaded chapter menu to **Re-translate chapter** (`إعادة ترجمة الفصل` in Arabic) when translations already exist, and tracks per-chapter translation percentage (#103, Build 181), adds Android native `ImageDecoder` fallback, natural page-order sorting, and per-page error resilience in **Export translated CBZ**, alongside a high-contrast stylized-font OCR pass for distorted manga/manhwa lettering (#101, Build 182), hardens chapter translation against stalls with `TimeoutCancellationException` handling, 1-time auto-retry on slow/failing pages, and automatic cleanup of corrupted cache files (#103, Build 183), and fixes incomplete subtitle file downloads by resolving/merging full HLS `.m3u8` WebVTT subtitle playlists, hardening FFmpeg subtitle extraction flags, and validating/flushing saved subtitle files (#104, Build 184).
 
 ### 🎨 New Features & Changes
+- **Complete Subtitle File Downloads & HLS Playlist Merging (Issue #104, Build 184)**:
+  - Added HLS `.m3u8` subtitle playlist resolution (`resolveHlsSubtitleIfNeeded`) in `SubtitleTranslator` so segmented `.vtt` tracks are fetched and merged completely instead of saving only the playlist or a single chunk.
+  - Hardened `runFfmpegSubtitleExtract()` with `-rw_timeout 30000000`, `-fflags +discardcorrupt+genpts`, removed premature `-reconnect_at_eof 1`, validated extracted subtitle cues (`hasValidSubtitleCues`), and flushed output streams in `exportToDownloads()`.
 - **Anti-Stall Timeout Handling, Auto-Retry & Corrupt Cache Cleanup (Issue #103, Build 183)**:
   - Fixed `TimeoutCancellationException` in `startMultiChapterTranslation` so per-page `45s` timeouts are caught cleanly instead of cancelling the entire chapter queue, and added a 1-time automatic retry before continuing to the next page.
   - Added automatic deletion of corrupted/malformed translation cache files in `getCachedForPage()`.

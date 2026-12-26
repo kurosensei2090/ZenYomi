@@ -18,6 +18,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import okhttp3.Headers
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -161,20 +162,101 @@ object SubtitleTranslator {
                     ?: throw IllegalStateException("Unable to read subtitle file")
             }
         } else {
-            val requestBuilder = Request.Builder().url(url)
-            sourceHeaders?.forEach { (k, v) -> requestBuilder.header(k, v) }
-            headers?.forEach { (k, v) -> requestBuilder.header(k, v) }
-            val hasUa = headers?.get("User-Agent") != null || sourceHeaders?.get("User-Agent") != null
-            if (!hasUa && !defaultUserAgent.isNullOrBlank()) {
-                requestBuilder.header("User-Agent", defaultUserAgent)
+            val bytes = executeHttpBytes(client, url, headers, sourceHeaders, defaultUserAgent)
+            resolveHlsSubtitleIfNeeded(client, url, bytes, headers, sourceHeaders, defaultUserAgent)
+        }
+    }
+
+    private fun executeHttpBytes(
+        client: OkHttpClient,
+        url: String,
+        headers: Headers? = null,
+        sourceHeaders: Headers? = null,
+        defaultUserAgent: String? = null,
+    ): ByteArray {
+        val requestBuilder = Request.Builder().url(url)
+        sourceHeaders?.forEach { (k, v) -> requestBuilder.header(k, v) }
+        headers?.forEach { (k, v) -> requestBuilder.header(k, v) }
+        val hasUa = headers?.get("User-Agent") != null || sourceHeaders?.get("User-Agent") != null
+        if (!hasUa && !defaultUserAgent.isNullOrBlank()) {
+            requestBuilder.header("User-Agent", defaultUserAgent)
+        }
+        return client.newCall(requestBuilder.build()).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Failed to download subtitle (HTTP ${response.code})")
             }
-            client.newCall(requestBuilder.build()).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw IllegalStateException("Failed to download subtitle (HTTP ${response.code})")
-                }
-                response.body.bytes()
+            response.body.bytes()
+        }
+    }
+
+    private fun resolveHlsSubtitleIfNeeded(
+        client: OkHttpClient,
+        playlistUrl: String,
+        rawBytes: ByteArray,
+        headers: Headers?,
+        sourceHeaders: Headers?,
+        defaultUserAgent: String?,
+        depth: Int = 0,
+    ): ByteArray {
+        if (depth > 3 || rawBytes.isEmpty()) return rawBytes
+        val text = decodeSubtitleToUtf8(rawBytes).toString(Charsets.UTF_8)
+        val trimmedStart = text.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+        if (!trimmedStart.startsWith("#EXTM3U")) return rawBytes
+
+        val baseHttpUrl = playlistUrl.toHttpUrlOrNull()
+        val lines = text.lines().map { it.trim() }
+
+        // Handle master playlist pointing to a subtitle media playlist or variant stream
+        val mediaSubLine = lines.firstOrNull {
+            it.startsWith("#EXT-X-MEDIA:") && it.contains("TYPE=SUBTITLES", ignoreCase = true) && it.contains("URI=")
+        }
+        if (mediaSubLine != null) {
+            val uriMatch = Regex("""URI="([^"]+)"""").find(mediaSubLine)?.groupValues?.getOrNull(1)
+            val resolved = uriMatch?.let { baseHttpUrl?.resolve(it)?.toString() ?: it }
+            if (!resolved.isNullOrBlank()) {
+                val subBytes = executeHttpBytes(client, resolved, headers, sourceHeaders, defaultUserAgent)
+                return resolveHlsSubtitleIfNeeded(client, resolved, subBytes, headers, sourceHeaders, defaultUserAgent, depth + 1)
             }
         }
+
+        val segmentUrls = lines.filter { line ->
+            line.isNotEmpty() && !line.startsWith("#")
+        }.mapNotNull { line ->
+            baseHttpUrl?.resolve(line)?.toString() ?: line
+        }
+        if (segmentUrls.isEmpty()) return rawBytes
+
+        // If the first non-comment entry is itself another .m3u8 playlist, recurse into it
+        if (segmentUrls.size == 1 && segmentUrls.first().contains(".m3u8", ignoreCase = true)) {
+            val nestedUrl = segmentUrls.first()
+            val nestedBytes = executeHttpBytes(client, nestedUrl, headers, sourceHeaders, defaultUserAgent)
+            return resolveHlsSubtitleIfNeeded(client, nestedUrl, nestedBytes, headers, sourceHeaders, defaultUserAgent, depth + 1)
+        }
+
+        // Fetch and merge all WebVTT / subtitle segments into a single complete VTT file
+        val merged = StringBuilder("WEBVTT\n\n")
+        var appendedAny = false
+        for (segUrl in segmentUrls) {
+            val segBytes = runCatching {
+                executeHttpBytes(client, segUrl, headers, sourceHeaders, defaultUserAgent)
+            }.getOrNull() ?: continue
+            if (segBytes.isEmpty()) continue
+            val segText = decodeSubtitleToUtf8(segBytes).toString(Charsets.UTF_8)
+                .replace("\r\n", "\n")
+                .replace("\r", "\n")
+                .trimStart('\uFEFF')
+            val bodyLines = segText.lines()
+                .dropWhile { line ->
+                    val t = line.trim()
+                    t.isEmpty() || t.startsWith("WEBVTT") || t.startsWith("X-TIMESTAMP-MAP") || t.startsWith("Kind:") || t.startsWith("Language:")
+                }
+            val cleanedBody = bodyLines.joinToString("\n").trim()
+            if (cleanedBody.isNotEmpty()) {
+                merged.append(cleanedBody).append("\n\n")
+                appendedAny = true
+            }
+        }
+        return if (appendedAny) merged.toString().toByteArray(Charsets.UTF_8) else rawBytes
     }
 
     suspend fun downloadOriginalSubtitleToDownloads(
@@ -250,7 +332,8 @@ object SubtitleTranslator {
         }
 
         var activeExt = primaryExt
-        var activeFile = File.createTempFile("sub_ext_", ".$activeExt", context.cacheDir)
+        val primaryFile = File.createTempFile("sub_ext_", ".$activeExt", context.cacheDir)
+        var activeFile = primaryFile
         var fallbackFile: File? = null
         try {
             var returnCode = runFfmpegSubtitleExtract(
@@ -261,7 +344,7 @@ object SubtitleTranslator {
                 userAgent = userAgent,
                 headersString = headersString,
             )
-            if ((!ReturnCode.isSuccess(returnCode) || activeFile.length() == 0L) && primaryCodec == "copy") {
+            if ((!ReturnCode.isSuccess(returnCode) || !hasValidSubtitleCues(activeFile)) && primaryCodec == "copy") {
                 activeExt = "srt"
                 fallbackFile = File.createTempFile("sub_ext_fb_", ".srt", context.cacheDir)
                 activeFile = fallbackFile
@@ -282,9 +365,17 @@ object SubtitleTranslator {
             exportToDownloads(context, activeFile, displayTitle, activeExt)
                 ?: throw IllegalStateException("Unable to save subtitle to Downloads")
         } finally {
-            activeFile.delete()
+            primaryFile.delete()
             fallbackFile?.delete()
         }
+    }
+
+    private fun hasValidSubtitleCues(file: File): Boolean {
+        if (!file.exists() || file.length() < 16L) return false
+        return runCatching {
+            val text = file.readText()
+            text.contains("-->") || text.contains("Dialogue:", ignoreCase = true)
+        }.getOrDefault(false)
     }
 
     private suspend fun runFfmpegSubtitleExtract(
@@ -301,14 +392,16 @@ object SubtitleTranslator {
             add("-protocol_whitelist")
             add("file,http,https,tcp,tls,crypto,data")
             if (isHttp) {
+                add("-rw_timeout")
+                add("30000000")
                 add("-reconnect")
-                add("1")
-                add("-reconnect_at_eof")
                 add("1")
                 add("-reconnect_streamed")
                 add("1")
                 add("-reconnect_delay_max")
                 add("5")
+                add("-fflags")
+                add("+discardcorrupt+genpts")
                 if (userAgent.isNotBlank()) {
                     add("-user_agent")
                     add(userAgent)
@@ -434,6 +527,7 @@ object SubtitleTranslator {
                 val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
                 resolver.openOutputStream(itemUri)?.use { out ->
                     sourceFile.inputStream().use { input -> input.copyTo(out) }
+                    out.flush()
                 }
                 values.clear()
                 values.put(MediaStore.Downloads.IS_PENDING, 0)
