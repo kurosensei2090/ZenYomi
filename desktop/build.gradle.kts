@@ -12,6 +12,22 @@ dependencies {
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
 
+    val osName = System.getProperty("os.name").lowercase()
+    val osArch = System.getProperty("os.arch").lowercase()
+    val javafxClassifier = when {
+        osName.contains("win") -> "win"
+        osName.contains("mac") && (osArch.contains("aarch64") || osArch.contains("arm64")) -> "mac-aarch64"
+        osName.contains("mac") -> "mac"
+        else -> "linux"
+    }
+    val javafxVersion = "17.0.14"
+    implementation("org.openjfx:javafx-base:$javafxVersion:$javafxClassifier")
+    implementation("org.openjfx:javafx-graphics:$javafxVersion:$javafxClassifier")
+    implementation("org.openjfx:javafx-controls:$javafxVersion:$javafxClassifier")
+    implementation("org.openjfx:javafx-media:$javafxVersion:$javafxClassifier")
+    implementation("org.openjfx:javafx-web:$javafxVersion:$javafxClassifier")
+    implementation("org.openjfx:javafx-swing:$javafxVersion:$javafxClassifier")
+
     implementation(projects.i18n)
     implementation(projects.i18nAniyomi)
     implementation(projects.core.common)
