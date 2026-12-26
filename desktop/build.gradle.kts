@@ -14,6 +14,7 @@ dependencies {
 
     implementation(projects.i18n)
     implementation(projects.i18nAniyomi)
+    implementation(projects.core.common)
     implementation(projects.coreMetadata)
     implementation(projects.sourceApi)
     implementation(projects.domain)

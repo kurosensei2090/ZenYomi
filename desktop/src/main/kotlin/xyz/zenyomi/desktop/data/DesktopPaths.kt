@@ -45,6 +45,16 @@ object DesktopPaths {
         dataDir.resolve("localanime").also { Files.createDirectories(it) }
     }
 
+    val extensionsDir: Path by lazy {
+        dataDir.resolve("extensions").also { Files.createDirectories(it) }
+    }
+
+    val preferencesFile: Path
+        get() = dataDir.resolve("preferences.properties")
+
+    val extensionReposFile: Path
+        get() = dataDir.resolve("extension_repos.json")
+
     val databaseFile: Path
         get() = dataDir.resolve("zenyomi.db")
 
