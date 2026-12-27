@@ -55,6 +55,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -169,6 +171,9 @@ object MangaPanelTranslator {
     @Volatile
     private var lastAppContext: Context? = null
     private val pendingAutoTasks = mutableListOf<ChapterTranslationTask>()
+    private val ocrSemaphore = Semaphore(2)
+    private val chapterDetectedScripts = java.util.concurrent.ConcurrentHashMap<Long, OcrScript>()
+    private const val MAX_DECODE_PIXELS = 16_000_000
 
     fun setOverlayVisible(visible: Boolean) {
         _overlayVisible.value = visible
@@ -500,33 +505,47 @@ object MangaPanelTranslator {
                         _chapterTranslationState.value = initialState
                         updateTranslationNotification(appContext, initialState)
 
-                        for (page in pages) {
+                        for ((pageIdx, page) in pages.withIndex()) {
                             while (chapterPaused) {
                                 currentCoroutineContext().ensureActive()
                                 delay(200L)
                             }
                             currentCoroutineContext().ensureActive()
-                            val key = pageKey(page)
-                            if (getCachedForPage(appContext, key) == null) {
-                                var pageDone = false
-                                for (attempt in 0..1) {
-                                    if (pageDone) break
-                                    try {
-                                        withTimeout(45_000L) {
-                                            translatePage(appContext, page, script, targetLang, client)
-                                        }
-                                        translatedCount++
-                                        pageDone = true
-                                    } catch (_: TimeoutCancellationException) {
-                                        if (attempt == 0) delay(500L)
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (_: Throwable) {
-                                        if (attempt == 0) delay(500L)
+                            val nextPage = pages.getOrNull(pageIdx + 1)
+                            val prefetchJob = if (nextPage != null && getCachedForPage(appContext, pageKey(nextPage)) == null) {
+                                launch {
+                                    withTimeoutOrNull(10_000L) {
+                                        runCatching { loadPageBytes(nextPage) }
                                     }
                                 }
                             } else {
-                                translatedCount++
+                                null
+                            }
+                            try {
+                                val key = pageKey(page)
+                                if (getCachedForPage(appContext, key) == null) {
+                                    var pageDone = false
+                                    for (attempt in 0..1) {
+                                        if (pageDone) break
+                                        try {
+                                            withTimeout(45_000L) {
+                                                translatePage(appContext, page, script, targetLang, client)
+                                            }
+                                            translatedCount++
+                                            pageDone = true
+                                        } catch (_: TimeoutCancellationException) {
+                                            if (attempt == 0) delay(500L)
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Throwable) {
+                                            if (attempt == 0) delay(500L)
+                                        }
+                                    }
+                                } else {
+                                    translatedCount++
+                                }
+                            } finally {
+                                prefetchJob?.cancel()
                             }
                             done++
                             val latestQueueTotal = synchronized(pendingAutoTasks) {
@@ -686,14 +705,32 @@ object MangaPanelTranslator {
     }
 
     private fun decodePageBitmap(bytes: ByteArray): Bitmap {
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { return it }
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+        var sampleSize = 1
+        if (boundsOpts.outWidth > 0 && boundsOpts.outHeight > 0) {
+            val totalPixels = boundsOpts.outWidth.toLong() * boundsOpts.outHeight.toLong()
+            while (totalPixels / (sampleSize.toLong() * sampleSize.toLong()) > MAX_DECODE_PIXELS) {
+                sampleSize *= 2
+            }
+        }
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)?.let { return it }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching {
                 val source = android.graphics.ImageDecoder.createSource(ByteBuffer.wrap(bytes))
-                android.graphics.ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                     decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
                     decoder.isMutableRequired = true
+                    val pixels = info.size.width.toLong() * info.size.height.toLong()
+                    if (pixels > MAX_DECODE_PIXELS) {
+                        val scale = kotlin.math.sqrt(MAX_DECODE_PIXELS.toDouble() / pixels.toDouble())
+                        decoder.setTargetSize(
+                            (info.size.width * scale).toInt().coerceAtLeast(1),
+                            (info.size.height * scale).toInt().coerceAtLeast(1),
+                        )
+                    }
                 }
             }.getOrNull()?.let { return it }
         }
@@ -704,7 +741,12 @@ object MangaPanelTranslator {
         if (decoder != null) {
             try {
                 if (decoder.width > 0 && decoder.height > 0) {
-                    decoder.decode(sampleSize = 1)?.let { return it }
+                    val pixels = decoder.width.toLong() * decoder.height.toLong()
+                    var fallbackSample = 1
+                    while (pixels / (fallbackSample.toLong() * fallbackSample.toLong()) > MAX_DECODE_PIXELS) {
+                        fallbackSample *= 2
+                    }
+                    decoder.decode(sampleSize = fallbackSample)?.let { return it }
                 }
             } finally {
                 decoder.recycle()
@@ -721,6 +763,7 @@ object MangaPanelTranslator {
         client: OkHttpClient,
     ): PageTranslationResult = withContext(Dispatchers.IO) {
         val key = pageKey(page)
+        val chapterId = page.chapter.chapter.id ?: 0L
         _translatingPages.update { it + key }
         try {
             val bytes = loadPageBytes(page)
@@ -731,9 +774,25 @@ object MangaPanelTranslator {
             val imgH = bitmap.height
 
             val merged = try {
-                val rawBlocks = runOcrOnBitmapTiled(bitmap, script)
+                val cachedScript = if (script == OcrScript.AUTO && chapterId > 0L) {
+                    chapterDetectedScripts[chapterId]
+                } else {
+                    null
+                }
+                var (rawBlocks, detectedScript) = runOcrOnBitmapTiled(bitmap, script, preferredScript = cachedScript)
+                if (rawBlocks.isEmpty() && cachedScript != null) {
+                    val fallback = runOcrOnBitmapTiled(bitmap, OcrScript.AUTO, preferredScript = null)
+                    rawBlocks = fallback.first
+                    detectedScript = fallback.second
+                }
                 if (rawBlocks.isEmpty()) {
-                    throw IllegalStateException("No text detected on this page")
+                    val emptyResult = PageTranslationResult(imgW, imgH, emptyList())
+                    saveCache(context, key, emptyResult)
+                    _translationsState.update { it + (key to emptyResult) }
+                    return@withContext emptyResult
+                }
+                if (script == OcrScript.AUTO && chapterId > 0L && detectedScript != OcrScript.AUTO) {
+                    chapterDetectedScripts[chapterId] = detectedScript
                 }
                 mergeOverlappingBlocks(rawBlocks, bitmap)
             } finally {
@@ -777,6 +836,7 @@ object MangaPanelTranslator {
     private suspend fun runQuadrantPassOnBitmap(
         bitmap: Bitmap,
         script: OcrScript,
+        includeStylized: Boolean = true,
     ): List<TranslatedPanelBlock> = coroutineScope {
         if (bitmap.width < 400 || bitmap.height < 400) return@coroutineScope emptyList()
         val recognizer = createRecognizer(script)
@@ -797,17 +857,20 @@ object MangaPanelTranslator {
                         val x1 = ((c + 1) * stepX + if (c < cols - 1) overlapX / 2 else 0).coerceIn(x0 + 1, bitmap.width)
                         add(
                             async(Dispatchers.Default) {
-                                val crop = Bitmap.createBitmap(bitmap, x0, y0, x1 - x0, y1 - y0)
-                                try {
-                                    runTileBothPasses(
-                                        recognizer = recognizer,
-                                        tile = crop,
-                                        fullBitmap = bitmap,
-                                        xOffset = x0.toFloat(),
-                                        yOffset = y0.toFloat(),
-                                    )
-                                } finally {
-                                    crop.recycle()
+                                ocrSemaphore.withPermit {
+                                    val crop = Bitmap.createBitmap(bitmap, x0, y0, x1 - x0, y1 - y0)
+                                    try {
+                                        runTileBothPasses(
+                                            recognizer = recognizer,
+                                            tile = crop,
+                                            fullBitmap = bitmap,
+                                            xOffset = x0.toFloat(),
+                                            yOffset = y0.toFloat(),
+                                            includeStylized = includeStylized,
+                                        )
+                                    } finally {
+                                        crop.recycle()
+                                    }
                                 }
                             },
                         )
@@ -820,11 +883,16 @@ object MangaPanelTranslator {
         }
     }
 
-    private suspend fun runOcrOnBitmapTiled(bitmap: Bitmap, script: OcrScript): List<TranslatedPanelBlock> = coroutineScope {
-        val scriptsToRun = if (script == OcrScript.AUTO) {
-            listOf(OcrScript.JAPANESE, OcrScript.KOREAN, OcrScript.CHINESE, OcrScript.LATIN)
-        } else {
-            listOf(script)
+    private suspend fun runOcrOnBitmapTiled(
+        bitmap: Bitmap,
+        script: OcrScript,
+        preferredScript: OcrScript? = null,
+    ): Pair<List<TranslatedPanelBlock>, OcrScript> = coroutineScope {
+        val scriptsToRun = when {
+            script != OcrScript.AUTO -> listOf(script)
+            preferredScript != null && preferredScript != OcrScript.AUTO ->
+                listOf(preferredScript, OcrScript.LATIN).distinct()
+            else -> listOf(OcrScript.JAPANESE, OcrScript.KOREAN, OcrScript.CHINESE, OcrScript.LATIN)
         }
 
         val tileHeight = 1800
@@ -835,16 +903,20 @@ object MangaPanelTranslator {
                 val blocks = mutableListOf<TranslatedPanelBlock>()
                 try {
                     if (bitmap.height <= tileHeight + 200) {
-                        blocks.addAll(runTileBothPasses(recognizer, bitmap, bitmap, yOffset = 0f))
+                        ocrSemaphore.withPermit {
+                            blocks.addAll(runTileBothPasses(recognizer, bitmap, bitmap, yOffset = 0f))
+                        }
                     } else {
                         var y = 0
                         while (y < bitmap.height) {
                             val h = min(tileHeight, bitmap.height - y)
-                            val tile = Bitmap.createBitmap(bitmap, 0, y, bitmap.width, h)
-                            try {
-                                blocks.addAll(runTileBothPasses(recognizer, tile, bitmap, yOffset = y.toFloat()))
-                            } finally {
-                                tile.recycle()
+                            ocrSemaphore.withPermit {
+                                val tile = Bitmap.createBitmap(bitmap, 0, y, bitmap.width, h)
+                                try {
+                                    blocks.addAll(runTileBothPasses(recognizer, tile, bitmap, yOffset = y.toFloat()))
+                                } finally {
+                                    tile.recycle()
+                                }
                             }
                             if (y + h >= bitmap.height) break
                             y += (tileHeight - overlap)
@@ -858,27 +930,48 @@ object MangaPanelTranslator {
         }.awaitAll().toMap()
 
         if (script != OcrScript.AUTO) {
-            val combined = allCandidatesByScript[script].orEmpty() + runQuadrantPassOnBitmap(bitmap, script)
-            return@coroutineScope deduplicateTileBlocks(combined)
+            val baseBlocks = allCandidatesByScript[script].orEmpty()
+            val needsQuadrants = baseBlocks.size <= 2 || bitmap.width >= 900 || bitmap.height >= 1400
+            val combined = if (needsQuadrants) {
+                baseBlocks + runQuadrantPassOnBitmap(bitmap, script, includeStylized = baseBlocks.isEmpty())
+            } else {
+                baseBlocks
+            }
+            return@coroutineScope deduplicateTileBlocks(combined) to script
         }
 
         // In AUTO mode, pick the script that detected the most characters/blocks,
-        // run an overlapping 2x2 quadrant pass on it (+ Latin) in parallel to catch small/corner bubbles,
-        // and include any non-overlapping Latin blocks if a CJK script won.
+        // run an overlapping 2x2 quadrant pass on it only when needed (sparse/no blocks or large page),
+        // and include non-overlapping Latin blocks when present.
         val bestEntry = allCandidatesByScript.maxByOrNull { (_, blocks) ->
             blocks.sumOf { it.originalText.length }
         }
-        val bestScript = bestEntry?.key ?: OcrScript.LATIN
+        val bestScript = bestEntry?.key ?: (preferredScript ?: OcrScript.LATIN)
+        val bestBaseBlocks = bestEntry?.value.orEmpty()
+        val needsBestQuadrants = bestBaseBlocks.size <= 2 || bitmap.width >= 900 || bitmap.height >= 1400
+
         val primaryDeferred = async(Dispatchers.Default) {
-            deduplicateTileBlocks(
-                bestEntry?.value.orEmpty() + runQuadrantPassOnBitmap(bitmap, bestScript),
-            ).toMutableList()
-        }
-        val latinDeferred = if (bestScript != OcrScript.LATIN) {
-            async(Dispatchers.Default) {
-                deduplicateTileBlocks(
-                    allCandidatesByScript[OcrScript.LATIN].orEmpty() + runQuadrantPassOnBitmap(bitmap, OcrScript.LATIN),
+            val combined = if (needsBestQuadrants) {
+                bestBaseBlocks + runQuadrantPassOnBitmap(
+                    bitmap,
+                    bestScript,
+                    includeStylized = bestBaseBlocks.isEmpty(),
                 )
+            } else {
+                bestBaseBlocks
+            }
+            deduplicateTileBlocks(combined).toMutableList()
+        }
+
+        val latinBaseBlocks = allCandidatesByScript[OcrScript.LATIN].orEmpty()
+        val latinDeferred = if (bestScript != OcrScript.LATIN && (latinBaseBlocks.isNotEmpty() || bestBaseBlocks.isEmpty())) {
+            async(Dispatchers.Default) {
+                val latinCombined = if (latinBaseBlocks.isEmpty() && bestBaseBlocks.isEmpty()) {
+                    latinBaseBlocks + runQuadrantPassOnBitmap(bitmap, OcrScript.LATIN, includeStylized = true)
+                } else {
+                    latinBaseBlocks
+                }
+                deduplicateTileBlocks(latinCombined)
             }
         } else {
             null
@@ -896,7 +989,8 @@ object MangaPanelTranslator {
                 }
             }
         }
-        primary
+        val resolvedScript = if (primary.isEmpty()) OcrScript.AUTO else bestScript
+        primary to resolvedScript
     }
 
     private fun runTileBothPasses(
@@ -905,6 +999,7 @@ object MangaPanelTranslator {
         fullBitmap: Bitmap,
         xOffset: Float = 0f,
         yOffset: Float,
+        includeStylized: Boolean = true,
     ): List<TranslatedPanelBlock> {
         val normalBlocks = run {
             val (ocrBmp, invScale, ownsBmp) = prepareTileForOcr(tile, invert = false)
@@ -928,16 +1023,20 @@ object MangaPanelTranslator {
                 if (ownsBmp) invBmp.recycle()
             }
         }
-        val stylizedBlocks = run {
-            val (styBmp, invScale, ownsBmp) = prepareTileForOcr(tile, invert = false, highContrast = true)
-            try {
-                val vt = runCatching {
-                    Tasks.await(recognizer.process(InputImage.fromBitmap(styBmp, 0)), 15, TimeUnit.SECONDS)
-                }.getOrNull() ?: return@run emptyList()
-                extractBlocksFromVisionText(vt, fullBitmap, xOffset = xOffset, yOffset = yOffset, invScale = invScale, isInverted = false)
-            } finally {
-                if (ownsBmp) styBmp.recycle()
+        val stylizedBlocks = if (includeStylized) {
+            run {
+                val (styBmp, invScale, ownsBmp) = prepareTileForOcr(tile, invert = false, highContrast = true)
+                try {
+                    val vt = runCatching {
+                        Tasks.await(recognizer.process(InputImage.fromBitmap(styBmp, 0)), 15, TimeUnit.SECONDS)
+                    }.getOrNull() ?: return@run emptyList()
+                    extractBlocksFromVisionText(vt, fullBitmap, xOffset = xOffset, yOffset = yOffset, invScale = invScale, isInverted = false)
+                } finally {
+                    if (ownsBmp) styBmp.recycle()
+                }
             }
+        } else {
+            emptyList()
         }
         val combined = normalBlocks.toMutableList()
         fun addNonOverlapping(candidates: List<TranslatedPanelBlock>) {

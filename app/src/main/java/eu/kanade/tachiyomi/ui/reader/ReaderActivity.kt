@@ -960,7 +960,11 @@ class ReaderActivity : BaseActivity() {
                                                 targetLang = selectedTargetLang,
                                                 client = client,
                                             )
-                                            toast("Translated ${result.blocks.size} text block(s)")
+                                            if (result.blocks.isEmpty()) {
+                                                toast("No text detected on this page")
+                                            } else {
+                                                toast("Translated ${result.blocks.size} text block(s)")
+                                            }
                                         } catch (e: Exception) {
                                             toast("Translation failed: ${e.message}")
                                         } finally {
