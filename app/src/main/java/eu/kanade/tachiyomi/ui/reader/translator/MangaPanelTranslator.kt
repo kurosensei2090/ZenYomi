@@ -324,10 +324,10 @@ object MangaPanelTranslator {
         chapterIds.forEach { clearChapterTranslationsById(context, it) }
     }
 
-    private fun updateTranslationNotification(
+    internal fun buildTranslationNotification(
         context: Context,
         state: ChapterTranslationState,
-    ) {
+    ): android.app.Notification {
         val pct = if (state.total > 0) ((state.done * 100f) / state.total).toInt().coerceIn(0, 100) else 0
         val queuePrefix = if (state.queueTotal > 1) "(${state.queueIndex + 1}/${state.queueTotal}) " else ""
         val namePart = state.chapterName.ifBlank { "chapter" }
@@ -336,7 +336,7 @@ object MangaPanelTranslator {
         } else {
             "Translating $queuePrefix$namePart"
         }
-        val notification = context.notificationBuilder(Notifications.CHANNEL_DOWNLOADER_PROGRESS) {
+        return context.notificationBuilder(Notifications.CHANNEL_DOWNLOADER_PROGRESS) {
             setSmallIcon(if (state.isPaused) android.R.drawable.ic_media_pause else android.R.drawable.stat_sys_download)
             setContentTitle(title)
             setContentText("${state.done}/${state.total} pages · $pct%")
@@ -363,6 +363,13 @@ object MangaPanelTranslator {
                 NotificationReceiver.cancelTranslationPendingBroadcast(context),
             )
         }.build()
+    }
+
+    private fun updateTranslationNotification(
+        context: Context,
+        state: ChapterTranslationState,
+    ) {
+        val notification = buildTranslationNotification(context, state)
         runCatching { context.notify(Notifications.ID_TRANSLATE_CHAPTER_PROGRESS, notification) }
     }
 
@@ -461,6 +468,7 @@ object MangaPanelTranslator {
         val appContext = context.applicationContext
         lastAppContext = appContext
 
+        MangaTranslationService.start(appContext)
         chapterJob = chapterScope.launch {
             var totalChaptersTranslated = 0
             val dynamicTasks = tasks.toMutableList()
@@ -578,6 +586,7 @@ object MangaPanelTranslator {
                     "Chapter translated (${last?.translatedCount ?: 0}/${last?.total ?: 0})"
                 }
                 _chapterBannerMessage.value = summary
+                MangaTranslationService.stop(appContext)
                 finishTranslationNotification(
                     appContext,
                     appContext.stringResource(MR.strings.zenyomi_translation_complete),
@@ -585,11 +594,16 @@ object MangaPanelTranslator {
                 )
             } catch (e: CancellationException) {
                 _chapterBannerMessage.value = appContext.stringResource(MR.strings.zenyomi_translation_cancelled)
+                MangaTranslationService.stop(appContext)
                 runCatching { appContext.cancelNotification(Notifications.ID_TRANSLATE_CHAPTER_PROGRESS) }
                 throw e
             } finally {
-                chapterPaused = false
-                _chapterTranslationState.value = null
+                val thisJob = currentCoroutineContext()[Job]
+                if (chapterJob == thisJob) {
+                    MangaTranslationService.stop(appContext)
+                    chapterPaused = false
+                    _chapterTranslationState.value = null
+                }
             }
         }
     }
