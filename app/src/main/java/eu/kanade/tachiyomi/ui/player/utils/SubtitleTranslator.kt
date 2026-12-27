@@ -117,7 +117,11 @@ object SubtitleTranslator {
             lower.endsWith(".srt") -> SubtitleFormat.SRT
             text.trimStart().startsWith("WEBVTT", ignoreCase = true) -> SubtitleFormat.VTT
             text.contains("[Script Info]", ignoreCase = true) ||
-                text.contains("[Events]", ignoreCase = true) -> SubtitleFormat.ASS
+                text.contains("[V4+ Styles]", ignoreCase = true) ||
+                text.contains("[V4 Styles]", ignoreCase = true) ||
+                text.contains("[Events]", ignoreCase = true) ||
+                text.contains("\nDialogue:", ignoreCase = true) ||
+                text.trimStart().startsWith("Dialogue:", ignoreCase = true) -> SubtitleFormat.ASS
             else -> SubtitleFormat.SRT
         }
     }
@@ -271,7 +275,8 @@ object SubtitleTranslator {
         val rawBytes = fetchRawBytes(context, client, url, headers, sourceHeaders, defaultUserAgent)
         if (rawBytes.isEmpty()) throw IllegalStateException("Empty subtitle file")
         val nameHint = label.ifBlank { url.substringAfterLast('/').substringBefore('?').ifBlank { "Subtitle" } }
-        val preview = rawBytes.decodeToString(0, rawBytes.size.coerceAtMost(2048))
+        val utf8Bytes = decodeSubtitleToUtf8(rawBytes)
+        val preview = utf8Bytes.decodeToString(0, utf8Bytes.size.coerceAtMost(16384))
         val format = detectFormat(url.ifBlank { nameHint }, preview)
         val tmpFile = File.createTempFile("sub_dl_", ".${format.ext}", context.cacheDir)
         try {
@@ -325,7 +330,7 @@ object SubtitleTranslator {
         val headersString = mergedHeaders.entries.joinToString("") { (k, v) -> "$k: $v\r\n" }
 
         val (primaryExt, primaryCodec) = when {
-            codecLower.contains("ass") || codecLower.contains("ssa") -> "ass" to "copy"
+            codecLower.contains("ass") || codecLower.contains("ssa") || codecLower.contains("substation") -> "ass" to "copy"
             codecLower.contains("webvtt") || codecLower.contains("vtt") -> "vtt" to "copy"
             codecLower.contains("subrip") || codecLower.contains("srt") -> "srt" to "copy"
             else -> "srt" to "srt"
@@ -334,6 +339,7 @@ object SubtitleTranslator {
         var activeExt = primaryExt
         val primaryFile = File.createTempFile("sub_ext_", ".$activeExt", context.cacheDir)
         var activeFile = primaryFile
+        var assFallbackFile: File? = null
         var fallbackFile: File? = null
         try {
             var returnCode = runFfmpegSubtitleExtract(
@@ -344,6 +350,18 @@ object SubtitleTranslator {
                 userAgent = userAgent,
                 headersString = headersString,
             )
+            if ((!ReturnCode.isSuccess(returnCode) || !hasValidSubtitleCues(activeFile)) && primaryExt == "ass" && primaryCodec == "copy") {
+                assFallbackFile = File.createTempFile("sub_ext_ass_", ".ass", context.cacheDir)
+                activeFile = assFallbackFile
+                returnCode = runFfmpegSubtitleExtract(
+                    inputPath = inputPath,
+                    embeddedSubIndex = embeddedSubIndex,
+                    codec = "ass",
+                    outFile = activeFile,
+                    userAgent = userAgent,
+                    headersString = headersString,
+                )
+            }
             if ((!ReturnCode.isSuccess(returnCode) || !hasValidSubtitleCues(activeFile)) && primaryCodec == "copy") {
                 activeExt = "srt"
                 fallbackFile = File.createTempFile("sub_ext_fb_", ".srt", context.cacheDir)
@@ -366,6 +384,7 @@ object SubtitleTranslator {
                 ?: throw IllegalStateException("Unable to save subtitle to Downloads")
         } finally {
             primaryFile.delete()
+            assFallbackFile?.delete()
             fallbackFile?.delete()
         }
     }
@@ -520,7 +539,7 @@ object SubtitleTranslator {
                 val relativePath = Environment.DIRECTORY_DOWNLOADS + "/ZenYomi/Subtitles"
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
                     put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
